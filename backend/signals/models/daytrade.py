@@ -24,6 +24,13 @@ DIRECTION_CHOICES = [
 
 OPEN_TRADE_STATUSES = ['PENDING', 'OPEN', 'PARTIAL']
 
+DEFAULT_DAYTRADE_SYMBOLS = [
+    'BTCUSDT', 'SOLUSDT', 'DOGEUSDT', 'ARBUSDT',
+    'ETHUSDT', 'BNBUSDT', 'AVAXUSDT', 'HBARUSDT', 'ICPUSDT',
+    'SEIUSDT', 'XLMUSDT', 'DOTUSDT', 'SUIUSDT', 'ADAUSDT',
+    'WLDUSDT', 'ATOMUSDT', 'LINKUSDT',
+]
+
 
 class DayTradeSignal(models.Model):
     """A day-trade signal emitted by the DayTradeSignalEngine.
@@ -909,7 +916,7 @@ class DayTradeStrategyConfig(models.Model):
         if config is None:
             config, _created = cls.objects.get_or_create(
                 name='default',
-                defaults={'symbols': ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']},
+                defaults={'symbols': list(DEFAULT_DAYTRADE_SYMBOLS)},
             )
         return config
 
