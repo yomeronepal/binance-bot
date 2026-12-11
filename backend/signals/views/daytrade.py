@@ -19,7 +19,6 @@ from rest_framework.response import Response
 from signals.models.daytrade import (
     DayTradeSignal,
     DayTradePaperTrade,
-    DayTradeTradeExit,
     DayTradePaperAccount,
 )
 from signals.serializers.daytrade import (
@@ -420,18 +419,20 @@ def daytrade_report(request):
     return Response(report)
 
 
-def _compute_close_pnl(trade, exit_price):
-    """Return realized P/L for closing the remaining quantity of ``trade``."""
-    entry = float(trade.entry_price)
-    price = float(exit_price)
-    qty = float(trade.remaining_quantity)
-    if trade.direction == 'LONG':
-        pnl = (price - entry) * qty
-    else:
-        pnl = (entry - price) * qty
-    if trade.market_type == 'FUTURES' and trade.leverage:
-        pnl *= trade.leverage
-    return pnl
+def _manual_exit_price(trade, requested):
+    """Exit price for a manual close: the requested one, else the market.
+
+    Args:
+        trade: Open DayTradePaperTrade being closed.
+        requested: Price sent by the client, or None.
+
+    Returns:
+        Decimal price, or None when no price was sent and the live
+        market price could not be fetched.
+    """
+    if requested not in (None, ''):
+        return Decimal(str(requested))
+    return _live_prices([trade.symbol]).get(trade.symbol)
 
 
 @api_view(['POST'])
@@ -439,8 +440,14 @@ def _compute_close_pnl(trade, exit_price):
 def daytrade_close_trade(request, trade_id):
     """Admin: manually close the remaining quantity of a day-trade.
 
+    Closes at ``exit_price`` when given, otherwise at the live futures
+    price. P/L, fees and funding use the executor's own close path, so a
+    manual exit is booked exactly like an automatic SL/TP exit.
+
     POST /api/daytrade/trades/<id>/close/  {"exit_price": 0.1700}
     """
+    from scanner.tasks.daytrade_executor import _close_remaining
+
     try:
         trade = DayTradePaperTrade.objects.get(id=trade_id)
     except DayTradePaperTrade.DoesNotExist:
@@ -449,28 +456,12 @@ def daytrade_close_trade(request, trade_id):
     if not trade.is_open:
         return Response({'error': 'Trade is already closed'}, status=status.HTTP_400_BAD_REQUEST)
 
-    exit_price = request.data.get('exit_price') or trade.entry_price
-    exit_price = Decimal(str(exit_price))
-    now = timezone.now()
-    leg_pnl = _compute_close_pnl(trade, exit_price)
+    exit_price = _manual_exit_price(trade, request.data.get('exit_price'))
+    if exit_price is None:
+        return Response({'error': 'Could not fetch the market price; send exit_price'},
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
-    DayTradeTradeExit.objects.create(
-        trade=trade,
-        exit_type='MANUAL',
-        price=exit_price,
-        quantity=trade.remaining_quantity,
-        pnl=Decimal(str(leg_pnl)),
-        exit_time=now,
-    )
-
-    trade.realized_pnl = trade.realized_pnl + Decimal(str(leg_pnl))
-    trade.profit_loss = trade.realized_pnl
-    if trade.position_size:
-        trade.profit_loss_percentage = (trade.profit_loss / trade.position_size) * 100
-    trade.remaining_quantity = Decimal('0')
-    trade.exit_price = exit_price
-    trade.exit_time = now
-    trade.status = 'CLOSED_MANUAL'
+    _close_remaining(trade, 'MANUAL', exit_price, timezone.now())
     trade.save()
 
     account = _bot_account()
