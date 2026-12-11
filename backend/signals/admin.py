@@ -2699,6 +2699,12 @@ class DayTradeStrategyConfigAdmin(admin.ModelAdmin):
         ('Identity & Universe', {
             'fields': ('name', 'is_active', 'symbols', 'universe_top_n', 'entry_timeframe', 'trend_timeframe'),
         }),
+        ('Direction & Exposure', {
+            'fields': ('allowed_direction', 'max_open_same_direction', 'long_btc_sma_days'),
+            'description': 'Backtested: both directions, longs only while BTC > its 50-day average, '
+                           'at most 6 open trades per direction (unfiltered longs lost money; the cap '
+                           'cuts correlated drawdown).',
+        }),
         ('Trend Filter (1H)', {
             'fields': ('trend_ema_fast', 'trend_ema_slow'),
         }),
