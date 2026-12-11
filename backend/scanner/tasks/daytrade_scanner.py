@@ -20,6 +20,7 @@ from scanner.services.binance_futures_client import BinanceFuturesClient
 from scanner.strategies.daytrade_signal_engine import (
     DayTradeSignalEngine,
     DayTradeSignalConfig,
+    btc_above_sma,
 )
 
 logger = logging.getLogger(__name__)
@@ -297,6 +298,30 @@ def _symbols_in_cooldown(cooldown_minutes):
     )
 
 
+async def _long_market_ok(client, cfg):
+    """BTC market gate for longs: last daily close above its N-day SMA.
+
+    Args:
+        client: Open BinanceFuturesClient.
+        cfg: DayTradeSignalConfig with long_btc_sma_days.
+
+    Returns:
+        True/False from BTC's closed daily candles, True when the gate is
+        off or longs are not allowed anyway, None if BTC data is missing.
+    """
+    days = cfg.long_btc_sma_days
+    if days <= 0 or not cfg.direction_allowed('LONG'):
+        return True
+    try:
+        klines = await client.get_klines('BTCUSDT', interval='1d', limit=days + 2)
+    except Exception as exc:
+        logger.warning("DayTrade BTC daily fetch failed, longs closed this scan: %s", exc)
+        return None
+    if not klines:
+        return None
+    return btc_above_sma(_drop_forming_candle(klines_to_dataframe(klines)), days)
+
+
 async def _scan_daytrade_async():
     """Resolve the universe, fetch candles, and run the engine per symbol."""
     from signals.models.daytrade import DayTradeStrategyConfig
@@ -314,6 +339,8 @@ async def _scan_daytrade_async():
     async with BinanceFuturesClient() as client:
         symbols = await _resolve_symbols(client, cfg.symbols, cfg.universe_top_n)
         counts['symbols'] = len(symbols)
+        engine.long_market_ok = await _long_market_ok(client, cfg)
+        counts['long_market_ok'] = engine.long_market_ok
 
         klines_1h = await _fetch_1h_cached(client, symbols, trend_limit)
         klines_15m = await client.batch_get_klines(

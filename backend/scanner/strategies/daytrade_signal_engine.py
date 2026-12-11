@@ -102,6 +102,19 @@ class DayTradeSignalConfig:
     margin_per_trade: float = 100.0
     leverage: int = 10
     signal_expiry_hours: int = 6
+    allowed_direction: str = 'BOTH'
+    long_btc_sma_days: int = 0
+
+    def direction_allowed(self, direction: str) -> bool:
+        """True if ``direction`` ('LONG'/'SHORT') may be signalled.
+
+        Args:
+            direction: Trade direction of a candidate signal.
+
+        Returns:
+            False when allowed_direction restricts trading to the other side.
+        """
+        return self.allowed_direction in ('BOTH', direction)
 
     @property
     def max_score(self) -> float:
@@ -179,7 +192,25 @@ class DayTradeSignalConfig:
             regime_atr_percentile_period=db_config.regime_atr_percentile_period,
             margin_per_trade=float(db_config.margin_per_trade),
             leverage=db_config.leverage,
+            allowed_direction=getattr(db_config, 'allowed_direction', 'BOTH') or 'BOTH',
+            long_btc_sma_days=getattr(db_config, 'long_btc_sma_days', 0) or 0,
         )
+
+
+def btc_above_sma(df_daily: pd.DataFrame, days: int) -> bool:
+    """True when the last closed daily close is above its ``days``-day SMA.
+
+    Args:
+        df_daily: Closed daily candles (forming candle already dropped).
+        days: SMA length; the latest close is part of the average.
+
+    Returns:
+        False when there are fewer than ``days`` closes.
+    """
+    closes = df_daily['close'].astype(float)
+    if days <= 0 or len(closes) < days:
+        return False
+    return bool(closes.iloc[-1] > closes.iloc[-days:].mean())
 
 
 def _daily_anchored_vwap(df: pd.DataFrame) -> pd.Series:
@@ -353,6 +384,21 @@ class DayTradeSignalEngine:
 
     def __init__(self, config: Optional[DayTradeSignalConfig] = None):
         self.config = config or DayTradeSignalConfig()
+        self.long_market_ok: Optional[bool] = None
+
+    def long_gate_open(self) -> bool:
+        """True when longs may be signalled under the BTC market gate.
+
+        With ``long_btc_sma_days`` set, the caller must set
+        ``long_market_ok`` from BTC's daily candles before evaluating;
+        an unknown state (None) keeps longs closed.
+
+        Returns:
+            Whether a long candidate may proceed.
+        """
+        if self.config.long_btc_sma_days <= 0:
+            return True
+        return bool(self.long_market_ok)
 
     def _higher_tf_trend(self, df_1h: pd.DataFrame) -> str:
         """Return the 1H trend from the EMA fast/slow relationship."""
@@ -577,6 +623,12 @@ class DayTradeSignalEngine:
 
         trend = self._higher_tf_trend(df_1h)
         if trend == NEUTRAL:
+            return None
+
+        if not self.config.direction_allowed('LONG' if trend == BULLISH else 'SHORT'):
+            return None
+
+        if trend == BULLISH and not self.long_gate_open():
             return None
 
         if not self._trend_strength_ok(df_1h, trend):

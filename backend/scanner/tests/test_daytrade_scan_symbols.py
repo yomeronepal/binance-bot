@@ -2,8 +2,6 @@
 import importlib
 from types import SimpleNamespace
 
-from signals.models.daytrade import DEFAULT_DAYTRADE_SYMBOLS
-
 MIGRATION = importlib.import_module("signals.migrations.0073_daytrade_scan_symbols")
 
 
@@ -48,6 +46,7 @@ def test_backward_restores_old_list():
     assert config.symbols == MIGRATION.OLD_SYMBOLS
 
 
-def test_model_default_matches_migration():
-    """New installs get the same list the migration applies."""
-    assert DEFAULT_DAYTRADE_SYMBOLS == MIGRATION.NEW_SYMBOLS
+def test_0074_starts_from_this_migrations_list():
+    """The follow-up migration only rewrites configs on this list."""
+    follow_up = importlib.import_module("signals.migrations.0074_daytrade_direction_cap")
+    assert follow_up.PREVIOUS_SYMBOLS == MIGRATION.NEW_SYMBOLS

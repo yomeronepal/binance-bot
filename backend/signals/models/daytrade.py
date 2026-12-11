@@ -25,10 +25,17 @@ DIRECTION_CHOICES = [
 OPEN_TRADE_STATUSES = ['PENDING', 'OPEN', 'PARTIAL']
 
 DEFAULT_DAYTRADE_SYMBOLS = [
-    'BTCUSDT', 'SOLUSDT', 'DOGEUSDT', 'ARBUSDT',
-    'ETHUSDT', 'BNBUSDT', 'AVAXUSDT', 'HBARUSDT', 'ICPUSDT',
-    'SEIUSDT', 'XLMUSDT', 'DOTUSDT', 'SUIUSDT', 'ADAUSDT',
-    'WLDUSDT', 'ATOMUSDT', 'LINKUSDT',
+    'DOTUSDT', 'SEIUSDT', 'AVAXUSDT', 'SOLUSDT', 'DOGEUSDT',
+    'ARBUSDT', 'BTCUSDT', 'WLDUSDT', 'ETHUSDT', 'BNBUSDT',
+]
+DEFAULT_DAYTRADE_DIRECTION = 'BOTH'
+DEFAULT_DAYTRADE_MAX_SAME_DIRECTION = 6
+DEFAULT_DAYTRADE_LONG_BTC_SMA_DAYS = 50
+
+ALLOWED_DIRECTION_CHOICES = [
+    ('BOTH', _('Long and short')),
+    ('LONG', _('Long only')),
+    ('SHORT', _('Short only')),
 ]
 
 
@@ -887,6 +894,21 @@ class DayTradeStrategyConfig(models.Model):
     regime_atr_percentile_period = models.PositiveIntegerField(
         default=100, help_text=_("Lookback bars for the ATR percentile"))
 
+    allowed_direction = models.CharField(
+        max_length=5,
+        choices=ALLOWED_DIRECTION_CHOICES,
+        default='BOTH',
+        help_text=_("Directions the engine may signal; others are dropped before a signal is created"),
+    )
+    max_open_same_direction = models.PositiveIntegerField(
+        default=0,
+        help_text=_("Max open paper trades in one direction; extra signals expire (0 = no cap)"),
+    )
+    long_btc_sma_days = models.PositiveIntegerField(
+        default=0,
+        help_text=_("Longs only while BTC's last daily close is above its N-day average (0 = off)"),
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -916,7 +938,12 @@ class DayTradeStrategyConfig(models.Model):
         if config is None:
             config, _created = cls.objects.get_or_create(
                 name='default',
-                defaults={'symbols': list(DEFAULT_DAYTRADE_SYMBOLS)},
+                defaults={
+                    'symbols': list(DEFAULT_DAYTRADE_SYMBOLS),
+                    'allowed_direction': DEFAULT_DAYTRADE_DIRECTION,
+                    'max_open_same_direction': DEFAULT_DAYTRADE_MAX_SAME_DIRECTION,
+                    'long_btc_sma_days': DEFAULT_DAYTRADE_LONG_BTC_SMA_DAYS,
+                },
             )
         return config
 

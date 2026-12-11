@@ -127,9 +127,48 @@ def _maybe_execute_live(signal):
         return None
 
 
+def direction_cap_reached(open_count, cap):
+    """True when ``open_count`` trades already fill a direction cap.
+
+    Args:
+        open_count: Open system trades in the signal's direction.
+        cap: max_open_same_direction from the config (0 = no cap).
+
+    Returns:
+        Whether a new trade in that direction must be refused.
+    """
+    return bool(cap) and cap > 0 and open_count >= cap
+
+
+def _direction_capped(direction, db_config):
+    """True when open system trades in ``direction`` already fill the cap."""
+    from signals.models.daytrade import DayTradePaperTrade
+    cap = getattr(db_config, 'max_open_same_direction', 0) or 0
+    if cap <= 0:
+        return False
+    open_count = DayTradePaperTrade.objects.filter(
+        user__isnull=True, direction=direction, status__in=OPEN_STATUSES,
+    ).count()
+    return direction_cap_reached(open_count, cap)
+
+
+def _expire_capped_signal(signal):
+    """Expire a signal refused by the direction cap so it never opens late."""
+    signal.status = 'EXPIRED'
+    signal.meta = {**(signal.meta or {}), 'skip_reason': 'direction_cap'}
+    signal.save(update_fields=['status', 'meta', 'updated_at'])
+    logger.info("DayTrade %s %s expired: direction cap reached", signal.direction, signal.symbol)
+
+
 @shared_task(name='scanner.tasks.daytrade_executor.open_daytrade_positions', bind=True, max_retries=0)
 def open_daytrade_positions(self):
-    """Open paper trades from ACTIVE day-trade signals."""
+    """Open paper trades from ACTIVE day-trade signals.
+
+    A signal is traded once (it stays ACTIVE after its trade closes), only
+    while its symbol has no open trade, and only while open trades in its
+    direction are below ``max_open_same_direction``; a signal refused by
+    that cap is expired so it cannot open later at a stale price.
+    """
     from signals.models.daytrade import DayTradeSignal, DayTradePaperTrade
 
     _, db_config = _active_config()
@@ -140,11 +179,12 @@ def open_daytrade_positions(self):
     for signal in DayTradeSignal.objects.filter(status='ACTIVE').order_by('created_at'):
         if signal.confidence is not None and signal.confidence < db_config.min_confidence:
             continue
-        # One trade per signal — the signal stays ACTIVE (like the v1 engine),
-        # so it is not re-traded after its trade closes.
         if DayTradePaperTrade.objects.filter(signal=signal).exists():
             continue
         if DayTradePaperTrade.objects.filter(symbol=signal.symbol, status__in=OPEN_STATUSES).exists():
+            continue
+        if _direction_capped(signal.direction, db_config):
+            _expire_capped_signal(signal)
             continue
         trade = _open_trade_from_signal(signal, db_config)
         if trade:
