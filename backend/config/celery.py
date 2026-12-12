@@ -212,6 +212,12 @@ app.conf.beat_schedule = {
         'options': {'expires': 55.0},
     },
 
+    'reconcile-pending-live-daytrades': {
+        'task': 'scanner.tasks.daytrade_live_recovery.reconcile_pending_live_daytrades',
+        'schedule': crontab(minute='*/2'),
+        'options': {'expires': 110.0},
+    },
+
     # ============================================================================
     # 4H SWING ENGINE (paper-first validation) - scan at each 4h close
     # ============================================================================
@@ -306,6 +312,7 @@ app.conf.update(
         'scanner.tasks.daytrade_scanner.scan_daytrade': {'queue': 'daytrade'},
         'scanner.tasks.daytrade_executor.open_daytrade_positions': {'queue': 'daytrade'},
         'scanner.tasks.daytrade_executor.monitor_daytrade_positions': {'queue': 'daytrade'},
+        'scanner.tasks.daytrade_live_recovery.reconcile_pending_live_daytrades': {'queue': 'daytrade'},
         'scanner.tasks.swing_scanner.scan_swing': {'queue': 'daytrade'},
         'scanner.tasks.swing_scanner.monitor_swing_positions': {'queue': 'daytrade'},
         'scanner.tasks.order_block_scanner.scan_order_block': {'queue': 'daytrade'},
