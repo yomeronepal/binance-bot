@@ -32,6 +32,8 @@ DEFAULT_DAYTRADE_DIRECTION = 'BOTH'
 DEFAULT_DAYTRADE_MAX_SAME_DIRECTION = 6
 DEFAULT_DAYTRADE_LONG_BTC_SMA_DAYS = 50
 DEFAULT_DAYTRADE_MAX_ENTRY_ATR_PCT = 1.0
+DEFAULT_DAYTRADE_PAUSE_AFTER_LOSSES = 8
+DEFAULT_DAYTRADE_PAUSE_HOURS = 48
 
 ALLOWED_DIRECTION_CHOICES = [
     ('BOTH', _('Long and short')),
@@ -404,7 +406,7 @@ class DayTradePaperTrade(models.Model):
         default='',
         blank=True,
         db_index=True,
-        help_text=_("Live gate that would have skipped this trade: ''=taken, 'breaker'."),
+        help_text=_("Live gate that skipped this trade: ''=taken, 'breaker', 'streak_pause'."),
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -913,6 +915,14 @@ class DayTradeStrategyConfig(models.Model):
         default=0.0,
         help_text=_("Skip signals whose entry-timeframe ATR is above this % of the entry price (0 = off)"),
     )
+    pause_after_losses = models.PositiveIntegerField(
+        default=0,
+        help_text=_("Pause after this many losing system trades in a row, across days (0 = off)"),
+    )
+    pause_hours = models.PositiveIntegerField(
+        default=48,
+        help_text=_("Hours the streak pause lasts; trades opened meanwhile are tagged streak_pause"),
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -949,6 +959,8 @@ class DayTradeStrategyConfig(models.Model):
                     'max_open_same_direction': DEFAULT_DAYTRADE_MAX_SAME_DIRECTION,
                     'long_btc_sma_days': DEFAULT_DAYTRADE_LONG_BTC_SMA_DAYS,
                     'max_entry_atr_pct': DEFAULT_DAYTRADE_MAX_ENTRY_ATR_PCT,
+                    'pause_after_losses': DEFAULT_DAYTRADE_PAUSE_AFTER_LOSSES,
+                    'pause_hours': DEFAULT_DAYTRADE_PAUSE_HOURS,
                 },
             )
         return config

@@ -76,6 +76,39 @@ def _breaker_skip_reason():
         return ''
 
 
+def _streak_pause_reason(db_config):
+    """Streak-pause tag for a new system day-trade; '' on any error.
+
+    Args:
+        db_config: Active DayTradeStrategyConfig.
+
+    Returns:
+        'streak_pause' while a losing-run pause is in force, else ''.
+    """
+    try:
+        from signals.models.daytrade import DayTradePaperTrade
+        from signals.services.skip_reason import streak_pause_reason
+        return streak_pause_reason(
+            DayTradePaperTrade, {'user__isnull': True},
+            getattr(db_config, 'pause_after_losses', 0) or 0,
+            getattr(db_config, 'pause_hours', 0) or 0,
+        )
+    except Exception:
+        return ''
+
+
+def _skip_reason(db_config):
+    """Live-gate tag for a new system day-trade.
+
+    Args:
+        db_config: Active DayTradeStrategyConfig.
+
+    Returns:
+        'streak_pause', 'breaker' or '' (taken).
+    """
+    return _streak_pause_reason(db_config) or _breaker_skip_reason()
+
+
 def _open_trade_from_signal(signal, db_config):
     """Create a DayTradePaperTrade sized to a fixed margin x leverage."""
     from signals.models.daytrade import DayTradePaperTrade
@@ -106,7 +139,7 @@ def _open_trade_from_signal(signal, db_config):
         account_risk_pct=db_config.risk_per_trade_pct,
         stop_distance=sizing['stop_distance'],
         leverage=sizing['leverage'],
-        skip_reason=_breaker_skip_reason(),
+        skip_reason=_skip_reason(db_config),
         status='OPEN',
     )
 

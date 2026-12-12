@@ -2701,11 +2701,13 @@ class DayTradeStrategyConfigAdmin(admin.ModelAdmin):
         }),
         ('Direction & Exposure', {
             'fields': ('allowed_direction', 'max_open_same_direction', 'long_btc_sma_days',
-                       'max_entry_atr_pct'),
+                       'max_entry_atr_pct', 'pause_after_losses', 'pause_hours'),
             'description': 'Backtested: both directions, longs only while BTC > its 50-day average, '
                            'at most 6 open trades per direction (unfiltered longs lost money; the cap '
                            'cuts correlated drawdown), and no entries when the 15m ATR is above 1% of '
-                           'price (volatile entries were stopped out more often).',
+                           'price (volatile entries were stopped out more often). After 8 losses in a '
+                           'row (across days) new trades are tagged streak_pause for 48h and are not '
+                           'sent live (max drawdown $2,217 -> $1,291 in the backtest).',
         }),
         ('Trend Filter (1H)', {
             'fields': ('trend_ema_fast', 'trend_ema_slow'),
