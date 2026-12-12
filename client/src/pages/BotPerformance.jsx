@@ -768,7 +768,7 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
                   <button
                     key={e.val}
                     onClick={() => setExecution(e.val)}
-                    title="Which trades the 2-consecutive-loss circuit breaker would have taken vs skipped"
+                    title="Which trades the live gates (2-loss daily breaker, losing-streak pause) took vs skipped"
                     className={`flex-shrink-0 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-all ${execution === e.val
                       ? e.active
                       : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700/50'
@@ -1287,10 +1287,12 @@ const TradeHistoryTable = ({ trades, onReplay }) => {
                       )}
                       {trade.skip_reason && (
                         <span
-                          title="The 2-consecutive-loss circuit breaker would have skipped this trade"
+                          title={trade.skip_reason === 'streak_pause'
+                            ? 'Opened during a losing-streak pause; not sent live'
+                            : 'The 2-consecutive-loss circuit breaker would have skipped this trade'}
                           className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400"
                         >
-                          skipped
+                          {trade.skip_reason === 'streak_pause' ? 'paused' : 'skipped'}
                         </span>
                       )}
                     </div>
