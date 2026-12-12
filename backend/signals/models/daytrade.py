@@ -31,6 +31,7 @@ DEFAULT_DAYTRADE_SYMBOLS = [
 DEFAULT_DAYTRADE_DIRECTION = 'BOTH'
 DEFAULT_DAYTRADE_MAX_SAME_DIRECTION = 6
 DEFAULT_DAYTRADE_LONG_BTC_SMA_DAYS = 50
+DEFAULT_DAYTRADE_MAX_ENTRY_ATR_PCT = 1.0
 
 ALLOWED_DIRECTION_CHOICES = [
     ('BOTH', _('Long and short')),
@@ -908,6 +909,10 @@ class DayTradeStrategyConfig(models.Model):
         default=0,
         help_text=_("Longs only while BTC's last daily close is above its N-day average (0 = off)"),
     )
+    max_entry_atr_pct = models.FloatField(
+        default=0.0,
+        help_text=_("Skip signals whose entry-timeframe ATR is above this % of the entry price (0 = off)"),
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -943,6 +948,7 @@ class DayTradeStrategyConfig(models.Model):
                     'allowed_direction': DEFAULT_DAYTRADE_DIRECTION,
                     'max_open_same_direction': DEFAULT_DAYTRADE_MAX_SAME_DIRECTION,
                     'long_btc_sma_days': DEFAULT_DAYTRADE_LONG_BTC_SMA_DAYS,
+                    'max_entry_atr_pct': DEFAULT_DAYTRADE_MAX_ENTRY_ATR_PCT,
                 },
             )
         return config

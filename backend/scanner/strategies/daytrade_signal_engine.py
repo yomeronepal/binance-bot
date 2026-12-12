@@ -104,6 +104,7 @@ class DayTradeSignalConfig:
     signal_expiry_hours: int = 6
     allowed_direction: str = 'BOTH'
     long_btc_sma_days: int = 0
+    max_entry_atr_pct: float = 0.0
 
     def direction_allowed(self, direction: str) -> bool:
         """True if ``direction`` ('LONG'/'SHORT') may be signalled.
@@ -115,6 +116,21 @@ class DayTradeSignalConfig:
             False when allowed_direction restricts trading to the other side.
         """
         return self.allowed_direction in ('BOTH', direction)
+
+    def volatility_ok(self, atr: float, entry: float) -> bool:
+        """True if the entry ATR is within max_entry_atr_pct of price.
+
+        Args:
+            atr: Entry-timeframe ATR at the signal candle.
+            entry: Signal entry price.
+
+        Returns:
+            True when the filter is off (0) or ATR / entry is at or
+            below the limit.
+        """
+        if self.max_entry_atr_pct <= 0:
+            return True
+        return entry > 0 and atr / entry * 100 <= self.max_entry_atr_pct
 
     @property
     def max_score(self) -> float:
@@ -194,6 +210,7 @@ class DayTradeSignalConfig:
             leverage=db_config.leverage,
             allowed_direction=getattr(db_config, 'allowed_direction', 'BOTH') or 'BOTH',
             long_btc_sma_days=getattr(db_config, 'long_btc_sma_days', 0) or 0,
+            max_entry_atr_pct=float(getattr(db_config, 'max_entry_atr_pct', 0) or 0),
         )
 
 
@@ -639,6 +656,9 @@ class DayTradeSignalEngine:
         current = prepared.iloc[-1]
         atr = float(current['atr'])
         if pd.isna(atr) or atr <= 0:
+            return None
+
+        if not cfg.volatility_ok(atr, float(current['close'])):
             return None
 
         if not self._regime_ok(prepared):
