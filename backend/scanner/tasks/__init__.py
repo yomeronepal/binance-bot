@@ -62,6 +62,10 @@ from .daytrade_executor import (
     monitor_daytrade_positions,
 )
 
+from .daytrade_live_recovery import (
+    reconcile_pending_live_daytrades_task,
+)
+
 from .swing_scanner import (
     scan_swing,
     monitor_swing_positions,
@@ -76,6 +80,7 @@ __all__ = [
     'scan_daytrade',
     'open_daytrade_positions',
     'monitor_daytrade_positions',
+    'reconcile_pending_live_daytrades_task',
     'scan_swing',
     'monitor_swing_positions',
     'scan_order_block',
