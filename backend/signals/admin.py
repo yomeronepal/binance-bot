@@ -2700,10 +2700,12 @@ class DayTradeStrategyConfigAdmin(admin.ModelAdmin):
             'fields': ('name', 'is_active', 'symbols', 'universe_top_n', 'entry_timeframe', 'trend_timeframe'),
         }),
         ('Direction & Exposure', {
-            'fields': ('allowed_direction', 'max_open_same_direction', 'long_btc_sma_days'),
+            'fields': ('allowed_direction', 'max_open_same_direction', 'long_btc_sma_days',
+                       'max_entry_atr_pct'),
             'description': 'Backtested: both directions, longs only while BTC > its 50-day average, '
                            'at most 6 open trades per direction (unfiltered longs lost money; the cap '
-                           'cuts correlated drawdown).',
+                           'cuts correlated drawdown), and no entries when the 15m ATR is above 1% of '
+                           'price (volatile entries were stopped out more often).',
         }),
         ('Trend Filter (1H)', {
             'fields': ('trend_ema_fast', 'trend_ema_slow'),
