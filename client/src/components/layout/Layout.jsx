@@ -5,7 +5,7 @@ import useThemeStore from '../../store/useThemeStore';
 import {
   LayoutDashboard, Signal, TrendingUp, FileText, Bot,
   Calendar, BarChart3, Sun, Moon, LogOut, LogIn, Menu,
-  X, ChevronLeft, ChevronRight, ChevronDown, User, FlaskConical, Activity, Boxes
+  X, ChevronLeft, ChevronRight, ChevronDown, User, FlaskConical, Activity, Boxes, LineChart
 } from 'lucide-react';
 import PushNotificationBanner from '../common/PushNotificationBanner';
 
@@ -64,6 +64,11 @@ const Layout = () => {
       type: 'group', label: 'Order Block (4h)', items: [
         { to: '/order-block-signals', label: 'Signals', icon: Boxes },
         { to: '/order-block-performance', label: 'Bot Performance', icon: Activity },
+      ],
+    },
+    {
+      type: 'group', label: 'Stocks (daily)', items: [
+        { to: '/stock-meanrev-performance', label: 'Bot Performance', icon: LineChart },
       ],
     },
     { type: 'item', to: '/paper-trading', label: 'Paper Trading', icon: FileText },

@@ -246,6 +246,12 @@ app.conf.beat_schedule = {
         'options': {'expires': 280.0},
     },
 
+    'scan-stock-meanrev': {
+        'task': 'scanner.tasks.stock_meanrev_scanner.scan_stock_meanrev',
+        'schedule': crontab(minute=20, hour=21, day_of_week='1-5'),
+        'options': {'expires': 3000.0},
+    },
+
 }
 
 # Celery Configuration
@@ -317,6 +323,7 @@ app.conf.update(
         'scanner.tasks.swing_scanner.monitor_swing_positions': {'queue': 'daytrade'},
         'scanner.tasks.order_block_scanner.scan_order_block': {'queue': 'daytrade'},
         'scanner.tasks.order_block_scanner.monitor_order_block_positions': {'queue': 'daytrade'},
+        'scanner.tasks.stock_meanrev_scanner.scan_stock_meanrev': {'queue': 'daytrade'},
     },
 )
 

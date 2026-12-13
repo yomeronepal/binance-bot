@@ -10,6 +10,7 @@ from . import (
     optimization,
     order_block,
     push,
+    stock_meanrev,
     strategy_config,
     swing,
     top_performers,

@@ -1,0 +1,217 @@
+"""Read-only API for the daily stock mean-reversion paper engine.
+
+Mirrors the order-block endpoint shapes so the shared BotPerformance
+frontend component renders it without changes.
+"""
+from decimal import Decimal
+
+from rest_framework import status as http_status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.response import Response
+
+from signals.models.stock_meanrev import (
+    StockMeanRevConfig,
+    StockMeanRevPaperTrade,
+    StockMeanRevSignal,
+)
+from signals.serializers.stock_meanrev import (
+    StockMeanRevPaperTradeSerializer,
+    StockMeanRevSignalSerializer,
+)
+from signals.views.public_paper_trading import _compute_performance_metrics
+
+
+def _paginator():
+    """Page-number paginator shared by the list endpoints.
+
+    Returns:
+        Configured ``PageNumberPagination``.
+    """
+    paginator = PageNumberPagination()
+    paginator.page_size = 20
+    paginator.page_size_query_param = 'page_size'
+    paginator.max_page_size = 100
+    return paginator
+
+
+def _apply_filters(queryset, request):
+    """Optional symbol and status filters.
+
+    Args:
+        queryset: Trade queryset.
+        request: DRF request.
+
+    Returns:
+        Filtered queryset.
+    """
+    symbol = request.query_params.get('symbol')
+    status = request.query_params.get('status')
+    if symbol:
+        queryset = queryset.filter(symbol=symbol.upper())
+    if status:
+        queryset = queryset.filter(status=status.upper())
+    return queryset
+
+
+def _live_prices(symbols):
+    """Current perpetual prices for open positions.
+
+    Args:
+        symbols: Binance symbols.
+
+    Returns:
+        Dict of symbol to Decimal price.
+    """
+    from scanner.tasks.stock_meanrev_scanner import fetch_prices
+    try:
+        return fetch_prices(symbols)
+    except Exception:
+        return {}
+
+
+def _attach_live_pnl(positions):
+    """Annotate open positions with price and unrealized P/L.
+
+    Args:
+        positions: Serialized open trades.
+
+    Returns:
+        Tuple (positions, total unrealized Decimal).
+    """
+    prices = _live_prices([p['symbol'] for p in positions])
+    total = Decimal('0')
+    for p in positions:
+        price = prices.get(p['symbol'])
+        if price is None:
+            continue
+        entry = Decimal(str(p['entry_price']))
+        unrealized = (price - entry) * Decimal(str(p['quantity']))
+        margin = Decimal(str(p['position_size'] or 0))
+        p.update({
+            'current_price': float(price),
+            'unrealized_pnl': float(unrealized),
+            'profit_loss': float(unrealized),
+            'profit_loss_percentage': float(unrealized / margin * 100) if margin else 0,
+            'trade_id': p['id'],
+            'current_value': float(margin + unrealized),
+            'has_real_time_price': True,
+        })
+        total += unrealized
+    return positions, total
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def stock_meanrev_signals_list(request):
+    """Paginated entry signals. GET /api/stock-meanrev/signals/"""
+    queryset = StockMeanRevSignal.objects.all()
+    ticker = request.query_params.get('ticker')
+    if ticker:
+        queryset = queryset.filter(ticker=ticker.upper())
+    paginator = _paginator()
+    page = paginator.paginate_queryset(queryset.order_by('-signal_date', 'rsi'), request)
+    return paginator.get_paginated_response(StockMeanRevSignalSerializer(page, many=True).data)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def stock_meanrev_trades_list(request):
+    """Paginated paper trades. GET /api/stock-meanrev/trades/"""
+    queryset = _apply_filters(StockMeanRevPaperTrade.objects.all(), request)
+    paginator = _paginator()
+    page = paginator.paginate_queryset(queryset.order_by('-entry_time'), request)
+    return paginator.get_paginated_response(StockMeanRevPaperTradeSerializer(page, many=True).data)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def stock_meanrev_open_positions(request):
+    """Open positions with live P/L. GET /api/stock-meanrev/positions/"""
+    queryset = _apply_filters(StockMeanRevPaperTrade.objects.filter(status='OPEN'), request)
+    positions = list(StockMeanRevPaperTradeSerializer(queryset.order_by('-entry_time'), many=True).data)
+    positions, unrealized = _attach_live_pnl(positions)
+    return Response({
+        'count': len(positions),
+        'positions': positions,
+        'total_unrealized_pnl': float(unrealized),
+        'total_investment': round(sum(float(p['position_size'] or 0) for p in positions), 2),
+        'total_current_value': round(sum(float(p.get('current_value') or 0) for p in positions), 2),
+    })
+
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def stock_meanrev_close_trade(request, trade_id):
+    """Admin: close an open trade at the current price, net of costs."""
+    from scanner.tasks.stock_meanrev_scanner import close_trade
+    try:
+        trade = StockMeanRevPaperTrade.objects.get(id=trade_id, status='OPEN')
+    except StockMeanRevPaperTrade.DoesNotExist:
+        return Response({'detail': 'Open trade not found'}, status=http_status.HTTP_404_NOT_FOUND)
+    price = _live_prices([trade.symbol]).get(trade.symbol)
+    if price is None:
+        return Response({'detail': 'No live price available'},
+                        status=http_status.HTTP_503_SERVICE_UNAVAILABLE)
+    close_trade(trade, price, 'CLOSED_MANUAL', StockMeanRevConfig.get_active())
+    return Response(StockMeanRevPaperTradeSerializer(trade).data)
+
+
+def _summary_payload(metrics, total_pnl, unrealized, config):
+    """Summary fields in the shape BotPerformance expects.
+
+    Args:
+        metrics: Output of ``_compute_performance_metrics``.
+        total_pnl: Realized plus unrealized P/L.
+        unrealized: Unrealized P/L.
+        config: ``StockMeanRevConfig``.
+
+    Returns:
+        Response dict.
+    """
+    initial = float(config.account_equity)
+    realized = metrics['total_profit_loss']
+    return {
+        'performance': metrics,
+        'open_trades_count': metrics['open_trades'],
+        'bot_total_pnl': total_pnl,
+        'bot_win_rate': metrics['win_rate'],
+        'bot_total_trades': metrics['total_trades'],
+        'bot_realized_pnl': realized,
+        'bot_unrealized_pnl': unrealized,
+        'total_trades': metrics['total_trades'],
+        'open_trades': metrics['open_trades'],
+        'win_rate': metrics['win_rate'],
+        'profitable_trades': metrics['profitable_trades'],
+        'losing_trades': metrics['losing_trades'],
+        'realized_pnl': realized,
+        'unrealized_pnl': unrealized,
+        'total_profit_loss': total_pnl,
+        'avg_profit_loss': metrics['avg_profit_loss'],
+        'best_trade': metrics['best_trade'],
+        'worst_trade': metrics['worst_trade'],
+        'initial_balance': initial,
+        'roi_percent': round(total_pnl / initial * 100, 2) if initial else 0,
+        'enabled': config.enabled,
+        'max_concurrent_positions': config.max_positions,
+    }
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def stock_meanrev_summary(request):
+    """Performance summary. GET /api/stock-meanrev/summary/"""
+    base = _apply_filters(StockMeanRevPaperTrade.objects.all(), request)
+    metrics = _compute_performance_metrics(base)
+    positions = list(StockMeanRevPaperTradeSerializer(base.filter(status='OPEN'), many=True).data)
+    _positions, unrealized = _attach_live_pnl(positions)
+    unrealized = round(float(unrealized), 2)
+    total_pnl = round(metrics['total_profit_loss'] + unrealized, 2)
+    metrics['unrealized_pnl'] = unrealized
+    metrics['total_pnl'] = total_pnl
+    config = StockMeanRevConfig.get_active()
+    payload = _summary_payload(metrics, total_pnl, unrealized, config)
+    recent = base.filter(status__startswith='CLOSED').order_by('-exit_time')[:10]
+    payload['recent_closed_trades'] = StockMeanRevPaperTradeSerializer(recent, many=True).data
+    return Response(payload)
