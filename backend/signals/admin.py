@@ -2819,3 +2819,62 @@ class SwingSignalAdmin(admin.ModelAdmin):
     list_filter = ('status', 'direction', 'symbol')
     search_fields = ('symbol',)
     readonly_fields = [f.name for f in _SwingSignal._meta.fields]
+
+
+from signals.models.stock_meanrev import (
+    StockMeanRevConfig,
+    StockMeanRevPaperTrade,
+    StockMeanRevSignal,
+)
+
+
+@admin.register(StockMeanRevConfig)
+class StockMeanRevConfigAdmin(admin.ModelAdmin):
+    """Admin for the daily stock mean-reversion config (paper only)."""
+    list_display = (
+        'name', 'enabled', 'rsi_entry', 'max_ibs', 'trend_sma_days', 'exit_sma_days',
+        'max_hold_days', 'max_positions', 'account_equity', 'leverage',
+        'updated_at',
+    )
+    fieldsets = (
+        (None, {
+            'fields': ('name', 'enabled', 'tickers'),
+            'description': (
+                'Paper only: buys Binance stock perpetuals after a sharp '
+                '2-day RSI dip that closed near the day\'s low while the '
+                'stock is above its 200-day average; sells above the '
+                '5-day average or after 10 sessions. Runs once a day '
+                'after the US close.'
+            ),
+        }),
+        ('Rules', {'fields': (
+            'rsi_period', 'rsi_entry', 'max_ibs', 'trend_sma_days',
+            'exit_sma_days', 'max_hold_days',
+        )}),
+        ('Sizing & costs', {'fields': (
+            'max_positions', 'account_equity', 'leverage', 'fee_rate',
+            'slippage_rate',
+        )}),
+    )
+
+
+@admin.register(StockMeanRevPaperTrade)
+class StockMeanRevPaperTradeAdmin(admin.ModelAdmin):
+    """Admin for stock mean-reversion paper trades (read-only)."""
+    list_display = (
+        'ticker', 'status', 'rsi_at_entry', 'entry_price', 'exit_price',
+        'sessions_held', 'profit_loss', 'funding_paid', 'entry_time',
+        'exit_time',
+    )
+    list_filter = ('status', 'ticker')
+    search_fields = ('ticker', 'symbol')
+    readonly_fields = [f.name for f in StockMeanRevPaperTrade._meta.fields]
+
+
+@admin.register(StockMeanRevSignal)
+class StockMeanRevSignalAdmin(admin.ModelAdmin):
+    """Admin for stock mean-reversion entry signals (read-only)."""
+    list_display = ('ticker', 'signal_date', 'rsi', 'ibs', 'close', 'status', 'skip_reason')
+    list_filter = ('status', 'ticker')
+    search_fields = ('ticker',)
+    readonly_fields = [f.name for f in StockMeanRevSignal._meta.fields]

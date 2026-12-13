@@ -76,6 +76,8 @@ from .order_block_scanner import (
     monitor_order_block_positions,
 )
 
+from .stock_meanrev_scanner import scan_stock_meanrev
+
 __all__ = [
     'scan_daytrade',
     'open_daytrade_positions',
@@ -85,6 +87,7 @@ __all__ = [
     'monitor_swing_positions',
     'scan_order_block',
     'monitor_order_block_positions',
+    'scan_stock_meanrev',
     'scan_binance_market',
     'scan_futures_market',
     'full_data_refresh',
