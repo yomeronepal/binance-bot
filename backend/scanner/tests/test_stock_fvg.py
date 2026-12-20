@@ -308,3 +308,27 @@ def test_summary_endpoints(client, config_a):
     assert ok.status_code == 200 and ok.json()['variant'] == 'A'
     assert missing.status_code == 404
     assert orders.status_code == 200
+
+
+@pytest.mark.django_db
+def test_signals_endpoint_groups_variants(client, config_a):
+    config_b = StockFvgConfig.get_variant('B')
+    make_order(config_a)
+    make_order(config_b)
+    StockFvgOrder.objects.filter(config=config_b).update(status='SKIPPED', skip_reason='market_filter')
+    with mock.patch.object(scanner, 'fetch_prices', return_value={'NVDAUSDT': Decimal('104')}):
+        res = client.get('/api/stock-fvg/signals/').json()
+    assert res['count'] == 1 and res['market_ok'] is False
+    row = res['signals'][0]
+    assert row['ticker'] == 'NVDA' and row['price'] == 104.0
+    assert row['to_gap_pct'] == pytest.approx(-3.85, abs=0.01)
+    assert row['variants']['A']['stop'] == pytest.approx(97.5)
+    assert row['variants']['A']['target'] == pytest.approx(105.0)
+    assert row['variants']['B']['stop'] == pytest.approx(97.0)
+    assert row['variants']['B']['target'] == pytest.approx(109.0)
+
+
+@pytest.mark.django_db
+def test_signals_endpoint_empty(client):
+    res = client.get('/api/stock-fvg/signals/').json()
+    assert res['count'] == 0 and res['date'] is None
