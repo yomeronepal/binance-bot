@@ -89,6 +89,13 @@ from signals.views.order_block import (
     order_block_close_trade,
     order_block_signals_list,
 )
+from signals.views.stock_meanrev import (
+    stock_meanrev_trades_list,
+    stock_meanrev_open_positions,
+    stock_meanrev_summary,
+    stock_meanrev_close_trade,
+    stock_meanrev_signals_list,
+)
 from signals.views.daytrade import (
     daytrade_signals_list,
     daytrade_trades_list,
@@ -207,6 +214,12 @@ urlpatterns = [
     path('order-block/positions/', order_block_open_positions, name='order-block-positions'),
     path('order-block/summary/', order_block_summary, name='order-block-summary'),
     path('order-block/trades/<int:trade_id>/close/', order_block_close_trade, name='order-block-close-trade'),
+    path('stock-meanrev/signals/', stock_meanrev_signals_list, name='stock-meanrev-signals'),
+    path('stock-meanrev/trades/', stock_meanrev_trades_list, name='stock-meanrev-trades'),
+    path('stock-meanrev/positions/', stock_meanrev_open_positions, name='stock-meanrev-positions'),
+    path('stock-meanrev/summary/', stock_meanrev_summary, name='stock-meanrev-summary'),
+    path('stock-meanrev/trades/<int:trade_id>/close/', stock_meanrev_close_trade,
+         name='stock-meanrev-close-trade'),
 
     # Market Data endpoints
     path('market/orderbook/<str:symbol>/', get_order_book, name='orderbook'),

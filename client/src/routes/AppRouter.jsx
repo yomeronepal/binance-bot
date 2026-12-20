@@ -26,6 +26,7 @@ const SwingBotPerformance = lazy(() => import('../pages/SwingBotPerformance'));
 const SwingSignals = lazy(() => import('../pages/SwingSignals'));
 const OrderBlockBotPerformance = lazy(() => import('../pages/OrderBlockBotPerformance'));
 const OrderBlockSignals = lazy(() => import('../pages/OrderBlockSignals'));
+const StockMeanRevBotPerformance = lazy(() => import('../pages/StockMeanRevBotPerformance'));
 const DayTradeSignals = lazy(() => import('../pages/DayTradeSignals'));
 const DayTradeSessions = lazy(() => import('../pages/DayTradeSessions'));
 const FuturesPerformance = lazy(() => import('../pages/FuturesPerformance'));
@@ -86,6 +87,11 @@ const AppRouter = () => {
           <Route path="order-block-signals" element={
             <ErrorBoundary>
               <OrderBlockSignals />
+            </ErrorBoundary>
+          } />
+          <Route path="stock-meanrev-performance" element={
+            <ErrorBoundary>
+              <StockMeanRevBotPerformance />
             </ErrorBoundary>
           } />
         </Route>
