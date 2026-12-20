@@ -89,6 +89,13 @@ from signals.views.order_block import (
     order_block_close_trade,
     order_block_signals_list,
 )
+from signals.views.breakout_retest import (
+    breakout_retest_trades_list,
+    breakout_retest_open_positions,
+    breakout_retest_summary,
+    breakout_retest_close_trade,
+    breakout_retest_signals_list,
+)
 from signals.views.stock_meanrev import (
     stock_meanrev_trades_list,
     stock_meanrev_open_positions,
@@ -214,6 +221,12 @@ urlpatterns = [
     path('order-block/positions/', order_block_open_positions, name='order-block-positions'),
     path('order-block/summary/', order_block_summary, name='order-block-summary'),
     path('order-block/trades/<int:trade_id>/close/', order_block_close_trade, name='order-block-close-trade'),
+    path('breakout-retest/signals/', breakout_retest_signals_list, name='breakout-retest-signals'),
+    path('breakout-retest/trades/', breakout_retest_trades_list, name='breakout-retest-trades'),
+    path('breakout-retest/positions/', breakout_retest_open_positions, name='breakout-retest-positions'),
+    path('breakout-retest/summary/', breakout_retest_summary, name='breakout-retest-summary'),
+    path('breakout-retest/trades/<int:trade_id>/close/', breakout_retest_close_trade,
+         name='breakout-retest-close-trade'),
     path('stock-meanrev/signals/', stock_meanrev_signals_list, name='stock-meanrev-signals'),
     path('stock-meanrev/trades/', stock_meanrev_trades_list, name='stock-meanrev-trades'),
     path('stock-meanrev/positions/', stock_meanrev_open_positions, name='stock-meanrev-positions'),

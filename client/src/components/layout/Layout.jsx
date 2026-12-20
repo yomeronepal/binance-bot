@@ -3,9 +3,9 @@ import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../store/useAuthStore';
 import useThemeStore from '../../store/useThemeStore';
 import {
-  LayoutDashboard, Signal, TrendingUp, FileText, Bot,
+  LayoutDashboard, Signal, Bot,
   Calendar, BarChart3, Sun, Moon, LogOut, LogIn, Menu,
-  X, ChevronLeft, ChevronRight, ChevronDown, User, FlaskConical, Activity, Boxes, LineChart
+  X, ChevronLeft, ChevronRight, ChevronDown, User, FlaskConical, Activity, LineChart
 } from 'lucide-react';
 import PushNotificationBanner from '../common/PushNotificationBanner';
 
@@ -40,14 +40,6 @@ const Layout = () => {
   const navSections = [
     { type: 'item', to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     {
-      type: 'group', label: 'Signal Engine V1', items: [
-        { to: '/spot-signals', label: 'Spot Signals', icon: Signal },
-        { to: '/futures', label: 'Future Signals', icon: TrendingUp },
-        { to: '/bot-performance', label: 'Bot Performance', icon: Bot },
-        { to: '/trading-sessions', label: 'Trading Session', icon: Calendar },
-      ],
-    },
-    {
       type: 'group', label: 'Day Trading', items: [
         { to: '/daytrade-signals', label: 'Signals', icon: Signal },
         { to: '/daytrade-performance', label: 'Bot Performance', icon: Activity },
@@ -55,15 +47,9 @@ const Layout = () => {
       ],
     },
     {
-      type: 'group', label: 'Swing (4h)', items: [
-        { to: '/swing-signals', label: 'Signals', icon: Signal },
-        { to: '/swing-performance', label: 'Bot Performance', icon: Activity },
-      ],
-    },
-    {
-      type: 'group', label: 'Order Block (4h)', items: [
-        { to: '/order-block-signals', label: 'Signals', icon: Boxes },
-        { to: '/order-block-performance', label: 'Bot Performance', icon: Activity },
+      type: 'group', label: 'Breakout Retest (15m)', items: [
+        { to: '/breakout-retest-signals', label: 'Signals', icon: Signal },
+        { to: '/breakout-retest-performance', label: 'Bot Performance', icon: Activity },
       ],
     },
     {
@@ -71,7 +57,6 @@ const Layout = () => {
         { to: '/stock-meanrev-performance', label: 'Bot Performance', icon: LineChart },
       ],
     },
-    { type: 'item', to: '/paper-trading', label: 'Paper Trading', icon: FileText },
     { type: 'item', to: '/backtesting', label: 'Backtesting', icon: FlaskConical },
     { type: 'item', to: '/futures-performance', label: 'Future Trade', icon: BarChart3 },
   ];

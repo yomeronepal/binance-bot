@@ -252,6 +252,18 @@ app.conf.beat_schedule = {
         'options': {'expires': 3000.0},
     },
 
+    'scan-breakout-retest': {
+        'task': 'scanner.tasks.breakout_retest_scanner.scan_breakout_retest',
+        'schedule': crontab(minute='1,16,31,46'),
+        'options': {'expires': 600.0},
+    },
+
+    'monitor-breakout-retest': {
+        'task': 'scanner.tasks.breakout_retest_scanner.monitor_breakout_retest',
+        'schedule': crontab(minute='*'),
+        'options': {'expires': 55.0},
+    },
+
 }
 
 # Celery Configuration
@@ -324,6 +336,8 @@ app.conf.update(
         'scanner.tasks.order_block_scanner.scan_order_block': {'queue': 'daytrade'},
         'scanner.tasks.order_block_scanner.monitor_order_block_positions': {'queue': 'daytrade'},
         'scanner.tasks.stock_meanrev_scanner.scan_stock_meanrev': {'queue': 'daytrade'},
+        'scanner.tasks.breakout_retest_scanner.scan_breakout_retest': {'queue': 'daytrade'},
+        'scanner.tasks.breakout_retest_scanner.monitor_breakout_retest': {'queue': 'daytrade'},
     },
 )
 

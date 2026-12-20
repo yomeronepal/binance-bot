@@ -2,6 +2,7 @@ from .base import *
 from . import (
     backtest,
     blacklist,
+    breakout_retest,
     chart,
     daytrade,
     futures,

@@ -78,6 +78,11 @@ from .order_block_scanner import (
 
 from .stock_meanrev_scanner import scan_stock_meanrev
 
+from .breakout_retest_scanner import (
+    scan_breakout_retest,
+    monitor_breakout_retest,
+)
+
 __all__ = [
     'scan_daytrade',
     'open_daytrade_positions',
@@ -88,6 +93,8 @@ __all__ = [
     'scan_order_block',
     'monitor_order_block_positions',
     'scan_stock_meanrev',
+    'scan_breakout_retest',
+    'monitor_breakout_retest',
     'scan_binance_market',
     'scan_futures_market',
     'full_data_refresh',
