@@ -264,6 +264,18 @@ app.conf.beat_schedule = {
         'options': {'expires': 55.0},
     },
 
+    'scan-stock-fvg': {
+        'task': 'scanner.tasks.stock_fvg_scanner.scan_stock_fvg',
+        'schedule': crontab(minute=25, hour=21, day_of_week='1-5'),
+        'options': {'expires': 3000.0},
+    },
+
+    'monitor-stock-fvg': {
+        'task': 'scanner.tasks.stock_fvg_scanner.monitor_stock_fvg',
+        'schedule': crontab(minute='*/5'),
+        'options': {'expires': 280.0},
+    },
+
 }
 
 # Celery Configuration
@@ -338,6 +350,8 @@ app.conf.update(
         'scanner.tasks.stock_meanrev_scanner.scan_stock_meanrev': {'queue': 'daytrade'},
         'scanner.tasks.breakout_retest_scanner.scan_breakout_retest': {'queue': 'daytrade'},
         'scanner.tasks.breakout_retest_scanner.monitor_breakout_retest': {'queue': 'daytrade'},
+        'scanner.tasks.stock_fvg_scanner.scan_stock_fvg': {'queue': 'daytrade'},
+        'scanner.tasks.stock_fvg_scanner.monitor_stock_fvg': {'queue': 'daytrade'},
     },
 )
 

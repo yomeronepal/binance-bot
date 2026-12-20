@@ -103,6 +103,13 @@ from signals.views.stock_meanrev import (
     stock_meanrev_close_trade,
     stock_meanrev_signals_list,
 )
+from signals.views.stock_fvg import (
+    stock_fvg_orders_list,
+    stock_fvg_trades_list,
+    stock_fvg_open_positions,
+    stock_fvg_summary,
+    stock_fvg_close_trade,
+)
 from signals.views.daytrade import (
     daytrade_signals_list,
     daytrade_trades_list,
@@ -233,6 +240,12 @@ urlpatterns = [
     path('stock-meanrev/summary/', stock_meanrev_summary, name='stock-meanrev-summary'),
     path('stock-meanrev/trades/<int:trade_id>/close/', stock_meanrev_close_trade,
          name='stock-meanrev-close-trade'),
+    path('stock-fvg/orders/', stock_fvg_orders_list, name='stock-fvg-orders'),
+    path('stock-fvg/<str:variant>/trades/', stock_fvg_trades_list, name='stock-fvg-trades'),
+    path('stock-fvg/<str:variant>/positions/', stock_fvg_open_positions, name='stock-fvg-positions'),
+    path('stock-fvg/<str:variant>/summary/', stock_fvg_summary, name='stock-fvg-summary'),
+    path('stock-fvg/<str:variant>/trades/<int:trade_id>/close/', stock_fvg_close_trade,
+         name='stock-fvg-close-trade'),
 
     # Market Data endpoints
     path('market/orderbook/<str:symbol>/', get_order_book, name='orderbook'),

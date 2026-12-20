@@ -57,6 +57,13 @@ const Layout = () => {
         { to: '/stock-meanrev-performance', label: 'Bot Performance', icon: LineChart },
       ],
     },
+    {
+      type: 'group', label: 'Stock FVG (daily)', items: [
+        { to: '/stock-fvg-orders', label: 'Orders', icon: Signal },
+        { to: '/stock-fvg-performance/A', label: 'Bot A (2.5% / 5%)', icon: LineChart },
+        { to: '/stock-fvg-performance/B', label: 'Bot B (ATR / 3R)', icon: LineChart },
+      ],
+    },
     { type: 'item', to: '/backtesting', label: 'Backtesting', icon: FlaskConical },
     { type: 'item', to: '/futures-performance', label: 'Future Trade', icon: BarChart3 },
   ];
