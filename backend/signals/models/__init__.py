@@ -11,6 +11,7 @@ from . import (
     optimization,
     order_block,
     push,
+    stock_fvg,
     stock_meanrev,
     strategy_config,
     swing,

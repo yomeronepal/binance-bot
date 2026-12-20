@@ -78,6 +78,11 @@ from .order_block_scanner import (
 
 from .stock_meanrev_scanner import scan_stock_meanrev
 
+from .stock_fvg_scanner import (
+    scan_stock_fvg,
+    monitor_stock_fvg,
+)
+
 from .breakout_retest_scanner import (
     scan_breakout_retest,
     monitor_breakout_retest,
@@ -95,6 +100,8 @@ __all__ = [
     'scan_stock_meanrev',
     'scan_breakout_retest',
     'monitor_breakout_retest',
+    'scan_stock_fvg',
+    'monitor_stock_fvg',
     'scan_binance_market',
     'scan_futures_market',
     'full_data_refresh',

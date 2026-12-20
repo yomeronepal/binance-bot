@@ -2940,3 +2940,62 @@ class BreakoutRetestSetupAdmin(admin.ModelAdmin):
     list_filter = ('status', 'direction', 'symbol')
     search_fields = ('symbol',)
     readonly_fields = [f.name for f in BreakoutRetestSetup._meta.fields]
+
+
+from signals.models.stock_fvg import (
+    StockFvgConfig,
+    StockFvgOrder,
+    StockFvgPaperTrade,
+)
+
+
+@admin.register(StockFvgConfig)
+class StockFvgConfigAdmin(admin.ModelAdmin):
+    """Admin for the stock FVG variants (A and B)."""
+    list_display = (
+        'name', 'label', 'enabled', 'stop_mode', 'stop_pct', 'stop_atr',
+        'rr', 'entry_level', 'order_valid_days', 'breakeven_r',
+        'max_positions', 'risk_per_trade_pct', 'updated_at',
+    )
+    list_editable = ('enabled',)
+    fieldsets = (
+        ('Variant', {'fields': ('name', 'label', 'enabled', 'tickers')}),
+        ('Entry', {'fields': (
+            'entry_level', 'order_valid_days', 'min_gap_atr',
+            'trend_sma_days', 'market_filter',
+        )}),
+        ('Exit', {'fields': (
+            'stop_mode', 'stop_pct', 'stop_atr', 'rr', 'breakeven_r',
+            'max_hold_days',
+        )}),
+        ('Sizing & costs', {'fields': (
+            'max_positions', 'account_equity', 'risk_per_trade_pct',
+            'leverage', 'taker_fee', 'maker_fee', 'slippage_rate',
+            'funding_rate_8h',
+        )}),
+    )
+
+
+@admin.register(StockFvgPaperTrade)
+class StockFvgPaperTradeAdmin(admin.ModelAdmin):
+    """Admin for stock FVG paper trades (read-only)."""
+    list_display = (
+        'ticker', 'config', 'status', 'entry_price', 'stop_loss',
+        'take_profit', 'breakeven_moved', 'exit_price', 'r_multiple',
+        'profit_loss', 'entry_time', 'exit_time',
+    )
+    list_filter = ('config', 'status', 'breakeven_moved')
+    search_fields = ('ticker', 'symbol')
+    readonly_fields = [f.name for f in StockFvgPaperTrade._meta.fields]
+
+
+@admin.register(StockFvgOrder)
+class StockFvgOrderAdmin(admin.ModelAdmin):
+    """Admin for stock FVG buy limits (read-only)."""
+    list_display = (
+        'ticker', 'config', 'signal_date', 'limit_price', 'gap_atr',
+        'status', 'skip_reason',
+    )
+    list_filter = ('config', 'status', 'skip_reason')
+    search_fields = ('ticker', 'symbol')
+    readonly_fields = [f.name for f in StockFvgOrder._meta.fields]

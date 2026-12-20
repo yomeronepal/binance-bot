@@ -1,0 +1,127 @@
+"""Create the stock FVG paper engine tables."""
+from decimal import Decimal
+from django.db import migrations, models
+import django.db.models.deletion
+
+
+class Migration(migrations.Migration):
+
+    dependencies = [
+        ('signals', '0078_breakout_retest'),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name='StockFvgConfig',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('name', models.CharField(help_text='Variant id, e.g. A', max_length=10, unique=True)),
+                ('label', models.CharField(blank=True, default='', max_length=60)),
+                ('enabled', models.BooleanField(default=False, help_text='Master switch for this variant')),
+                ('tickers', models.JSONField(blank=True, default=list, help_text='Yahoo tickers to scan; empty = every Binance single-stock perp')),
+                ('stop_mode', models.CharField(choices=[('PCT', 'Fixed percent'), ('ATR', 'ATR multiple')], default='PCT', max_length=3)),
+                ('stop_pct', models.FloatField(default=2.5, help_text='Stop below entry in % (PCT mode)')),
+                ('stop_atr', models.FloatField(default=0.75, help_text='Stop below entry in ATRs (ATR mode)')),
+                ('rr', models.FloatField(default=2.0, help_text='Target in multiples of the risk')),
+                ('entry_level', models.CharField(choices=[('BOTTOM', 'Gap bottom'), ('MID', 'Gap middle'), ('TOP', 'Gap top')], default='BOTTOM', max_length=6)),
+                ('order_valid_days', models.PositiveIntegerField(default=20, help_text='Sessions a buy limit rests')),
+                ('breakeven_r', models.FloatField(default=1.0, help_text='Move stop to entry at this R (0 = off)')),
+                ('max_hold_days', models.PositiveIntegerField(default=20, help_text='Close after this many sessions')),
+                ('min_gap_atr', models.FloatField(default=0.25, help_text='Smallest gap, in ATRs')),
+                ('trend_sma_days', models.PositiveIntegerField(default=200)),
+                ('market_filter', models.BooleanField(default=True, help_text='Only new orders while SPY > its 200-day avg')),
+                ('max_positions', models.PositiveIntegerField(default=5)),
+                ('account_equity', models.DecimalField(decimal_places=2, default=Decimal('10000'), max_digits=14)),
+                ('risk_per_trade_pct', models.FloatField(default=0.5, help_text='Equity risked per trade, %')),
+                ('leverage', models.PositiveIntegerField(default=2)),
+                ('taker_fee', models.DecimalField(decimal_places=6, default=Decimal('0.0004'), max_digits=8)),
+                ('maker_fee', models.DecimalField(decimal_places=6, default=Decimal('0.0002'), max_digits=8)),
+                ('slippage_rate', models.DecimalField(decimal_places=6, default=Decimal('0.0002'), max_digits=8)),
+                ('funding_rate_8h', models.DecimalField(decimal_places=6, default=Decimal('0.0001'), max_digits=8)),
+                ('updated_at', models.DateTimeField(auto_now=True)),
+            ],
+            options={
+                'verbose_name': 'Stock FVG Config',
+                'verbose_name_plural': 'Stock FVG Configs',
+                'db_table': 'stock_fvg_config',
+                'ordering': ['name'],
+            },
+        ),
+        migrations.CreateModel(
+            name='StockFvgOrder',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('ticker', models.CharField(db_index=True, max_length=12)),
+                ('symbol', models.CharField(db_index=True, max_length=20)),
+                ('signal_date', models.DateField()),
+                ('gap_low', models.DecimalField(decimal_places=8, max_digits=20)),
+                ('gap_high', models.DecimalField(decimal_places=8, max_digits=20)),
+                ('gap_atr', models.FloatField(help_text='Gap size in ATRs (deeper fills first)')),
+                ('atr', models.DecimalField(decimal_places=8, max_digits=20)),
+                ('limit_price', models.DecimalField(decimal_places=8, max_digits=20)),
+                ('signal_close', models.DecimalField(decimal_places=8, max_digits=20)),
+                ('status', models.CharField(choices=[('PENDING', 'Pending'), ('FILLED', 'Filled'), ('EXPIRED', 'Expired'), ('SKIPPED', 'Skipped')], db_index=True, default='PENDING', max_length=8)),
+                ('skip_reason', models.CharField(blank=True, default='', max_length=40)),
+                ('checked_until', models.DateTimeField(help_text='1m bars before this are processed')),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('config', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='orders', to='signals.stockfvgconfig')),
+            ],
+            options={
+                'verbose_name': 'Stock FVG Order',
+                'verbose_name_plural': 'Stock FVG Orders',
+                'db_table': 'stock_fvg_orders',
+                'ordering': ['-created_at'],
+            },
+        ),
+        migrations.CreateModel(
+            name='StockFvgPaperTrade',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('ticker', models.CharField(db_index=True, max_length=12)),
+                ('symbol', models.CharField(db_index=True, max_length=20)),
+                ('direction', models.CharField(choices=[('LONG', 'Long')], default='LONG', max_length=10)),
+                ('signal_date', models.DateField()),
+                ('entry_price', models.DecimalField(decimal_places=8, max_digits=20)),
+                ('initial_stop', models.DecimalField(decimal_places=8, max_digits=20)),
+                ('stop_loss', models.DecimalField(decimal_places=8, max_digits=20)),
+                ('take_profit', models.DecimalField(decimal_places=8, max_digits=20)),
+                ('breakeven_moved', models.BooleanField(default=False)),
+                ('max_high', models.DecimalField(blank=True, decimal_places=8, max_digits=20, null=True)),
+                ('stop_pct', models.DecimalField(decimal_places=4, max_digits=10)),
+                ('quantity', models.DecimalField(decimal_places=8, max_digits=24)),
+                ('notional', models.DecimalField(decimal_places=2, max_digits=14)),
+                ('position_size', models.DecimalField(decimal_places=2, help_text='Margin (USDT)', max_digits=14)),
+                ('risk_amount', models.DecimalField(decimal_places=2, max_digits=14)),
+                ('leverage', models.PositiveIntegerField(default=2)),
+                ('entry_time', models.DateTimeField()),
+                ('checked_until', models.DateTimeField()),
+                ('sessions_held', models.PositiveIntegerField(default=0)),
+                ('exit_price', models.DecimalField(blank=True, decimal_places=8, max_digits=20, null=True)),
+                ('exit_time', models.DateTimeField(blank=True, null=True)),
+                ('status', models.CharField(choices=[('OPEN', 'Open'), ('CLOSED_TP', 'Closed - Target'), ('CLOSED_SL', 'Closed - Stop'), ('CLOSED_BE', 'Closed - Breakeven'), ('CLOSED_TIME', 'Closed - Max hold'), ('CLOSED_MANUAL', 'Closed - Manual')], db_index=True, default='OPEN', max_length=14)),
+                ('r_multiple', models.DecimalField(decimal_places=4, default=0, max_digits=10)),
+                ('profit_loss', models.DecimalField(decimal_places=8, default=0, max_digits=20)),
+                ('fees_paid', models.DecimalField(decimal_places=8, default=0, max_digits=20)),
+                ('funding_paid', models.DecimalField(decimal_places=8, default=0, max_digits=20)),
+                ('profit_loss_percentage', models.DecimalField(decimal_places=4, default=0, max_digits=10)),
+                ('created_at', models.DateTimeField(auto_now_add=True)),
+                ('config', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='trades', to='signals.stockfvgconfig')),
+                ('order', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='trade', to='signals.stockfvgorder')),
+            ],
+            options={
+                'verbose_name': 'Stock FVG Paper Trade',
+                'verbose_name_plural': 'Stock FVG Paper Trades',
+                'db_table': 'stock_fvg_paper_trades',
+                'ordering': ['-created_at'],
+                'indexes': [models.Index(fields=['config', 'status'], name='stock_fvg_p_config__6d9380_idx'), models.Index(fields=['status', '-created_at'], name='stock_fvg_p_status_c6a73d_idx')],
+            },
+        ),
+        migrations.AddIndex(
+            model_name='stockfvgorder',
+            index=models.Index(fields=['config', 'status'], name='stock_fvg_o_config__942122_idx'),
+        ),
+        migrations.AddConstraint(
+            model_name='stockfvgorder',
+            constraint=models.UniqueConstraint(fields=('config', 'ticker', 'signal_date'), name='stock_fvg_order_dedup'),
+        ),
+    ]
