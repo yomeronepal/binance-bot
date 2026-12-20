@@ -27,6 +27,8 @@ const SwingSignals = lazy(() => import('../pages/SwingSignals'));
 const OrderBlockBotPerformance = lazy(() => import('../pages/OrderBlockBotPerformance'));
 const OrderBlockSignals = lazy(() => import('../pages/OrderBlockSignals'));
 const StockMeanRevBotPerformance = lazy(() => import('../pages/StockMeanRevBotPerformance'));
+const BreakoutRetestBotPerformance = lazy(() => import('../pages/BreakoutRetestBotPerformance'));
+const BreakoutRetestSignals = lazy(() => import('../pages/BreakoutRetestSignals'));
 const DayTradeSignals = lazy(() => import('../pages/DayTradeSignals'));
 const DayTradeSessions = lazy(() => import('../pages/DayTradeSessions'));
 const FuturesPerformance = lazy(() => import('../pages/FuturesPerformance'));
@@ -92,6 +94,16 @@ const AppRouter = () => {
           <Route path="stock-meanrev-performance" element={
             <ErrorBoundary>
               <StockMeanRevBotPerformance />
+            </ErrorBoundary>
+          } />
+          <Route path="breakout-retest-performance" element={
+            <ErrorBoundary>
+              <BreakoutRetestBotPerformance />
+            </ErrorBoundary>
+          } />
+          <Route path="breakout-retest-signals" element={
+            <ErrorBoundary>
+              <BreakoutRetestSignals />
             </ErrorBoundary>
           } />
         </Route>

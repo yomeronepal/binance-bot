@@ -2878,3 +2878,65 @@ class StockMeanRevSignalAdmin(admin.ModelAdmin):
     list_filter = ('status', 'ticker')
     search_fields = ('ticker',)
     readonly_fields = [f.name for f in StockMeanRevSignal._meta.fields]
+
+
+from signals.models.breakout_retest import (
+    BreakoutRetestConfig,
+    BreakoutRetestPaperTrade,
+    BreakoutRetestSetup,
+)
+
+
+@admin.register(BreakoutRetestConfig)
+class BreakoutRetestConfigAdmin(admin.ModelAdmin):
+    """Admin for the breakout-retest config (paper only)."""
+    list_display = (
+        'name', 'enabled', 'min_stop_pct', 'rr', 'btc_gate_longs',
+        'risk_per_trade_pct', 'account_equity', 'leverage', 'updated_at',
+    )
+    fieldsets = (
+        (None, {
+            'fields': ('name', 'enabled', 'symbols'),
+            'description': (
+                'Paper only: 15m breakouts with volume in the direction of '
+                'the 1h EMA50/200 trend; after a retest of the broken level '
+                'and a confirmation candle, a stop order fills on 1m bars. '
+                'Stop at least 3% away, target 2R, time exit after 5 days. '
+                'Longs only while BTC is above its 50-day average.'
+            ),
+        }),
+        ('Rules', {'fields': (
+            'lookback', 'retest_bars', 'entry_bars', 'min_stop_pct', 'rr',
+            'btc_gate_longs', 'max_hold_hours', 'daily_stop_r',
+            'daily_stop_losses',
+        )}),
+        ('Sizing & costs', {'fields': (
+            'account_equity', 'risk_per_trade_pct', 'leverage', 'taker_fee',
+            'maker_fee', 'slippage_rate', 'funding_rate_8h',
+        )}),
+    )
+
+
+@admin.register(BreakoutRetestPaperTrade)
+class BreakoutRetestPaperTradeAdmin(admin.ModelAdmin):
+    """Admin for breakout-retest paper trades (read-only)."""
+    list_display = (
+        'symbol', 'direction', 'status', 'entry_price', 'stop_loss',
+        'take_profit', 'exit_price', 'r_multiple', 'profit_loss',
+        'entry_time', 'exit_time',
+    )
+    list_filter = ('status', 'direction', 'symbol')
+    search_fields = ('symbol',)
+    readonly_fields = [f.name for f in BreakoutRetestPaperTrade._meta.fields]
+
+
+@admin.register(BreakoutRetestSetup)
+class BreakoutRetestSetupAdmin(admin.ModelAdmin):
+    """Admin for breakout-retest setups (read-only)."""
+    list_display = (
+        'symbol', 'direction', 'confirm_time', 'level', 'trigger_price',
+        'status', 'skip_reason',
+    )
+    list_filter = ('status', 'direction', 'symbol')
+    search_fields = ('symbol',)
+    readonly_fields = [f.name for f in BreakoutRetestSetup._meta.fields]
