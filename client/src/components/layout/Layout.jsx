@@ -59,7 +59,8 @@ const Layout = () => {
     },
     {
       type: 'group', label: 'Stock FVG (daily)', items: [
-        { to: '/stock-fvg-orders', label: 'Orders', icon: Signal },
+        { to: '/stock-fvg-signals', label: 'Signals', icon: Signal },
+        { to: '/stock-fvg-orders', label: 'Orders', icon: Activity },
         { to: '/stock-fvg-performance/A', label: 'Bot A (2.5% / 5%)', icon: LineChart },
         { to: '/stock-fvg-performance/B', label: 'Bot B (ATR / 3R)', icon: LineChart },
       ],

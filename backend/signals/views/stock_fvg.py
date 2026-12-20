@@ -245,3 +245,102 @@ def stock_fvg_summary(request, variant):
         closed.select_related('config').order_by('-exit_time')[:10], many=True,
     ).data
     return Response(payload)
+
+
+def _plan(order):
+    """Entry, stop and target a variant uses for one order.
+
+    Args:
+        order: ``StockFvgOrder`` with its config loaded.
+
+    Returns:
+        Dict with the variant's status, prices and risk percent.
+    """
+    from scanner.strategies.stock_fvg_engine import stop_for, target_for
+    config = order.config
+    entry = float(order.limit_price)
+    stop = stop_for(entry, float(order.atr), config)
+    return {
+        'id': order.id,
+        'status': order.status,
+        'skip_reason': order.skip_reason,
+        'limit': round(entry, 4),
+        'stop': round(stop, 4),
+        'target': round(target_for(entry, stop, config.rr), 4),
+        'risk_pct': round((entry - stop) / entry * 100, 2),
+    }
+
+
+def _signal_row(order):
+    """Shared fields of one stock's signal.
+
+    Args:
+        order: Any variant's order for the signal.
+
+    Returns:
+        Dict of signal fields with an empty ``variants`` map.
+    """
+    return {
+        'ticker': order.ticker,
+        'symbol': order.symbol,
+        'signal_date': order.signal_date,
+        'signal_close': float(order.signal_close),
+        'gap_low': float(order.gap_low),
+        'gap_high': float(order.gap_high),
+        'gap_atr': order.gap_atr,
+        'atr': float(order.atr),
+        'variants': {},
+    }
+
+
+def _group_signals(orders):
+    """One row per stock, holding each variant's plan.
+
+    Args:
+        orders: Orders of a single signal date.
+
+    Returns:
+        Rows sorted by gap size, largest first.
+    """
+    rows = {}
+    for order in orders:
+        row = rows.setdefault(order.ticker, _signal_row(order))
+        row['variants'][order.config.name] = _plan(order)
+    return sorted(rows.values(), key=lambda r: -r['gap_atr'])
+
+
+def _attach_prices(rows):
+    """Add the live perp price and its distance to the gap bottom.
+
+    Args:
+        rows: Signal rows; changed in place.
+    """
+    prices = _live_prices([r['symbol'] for r in rows])
+    for row in rows:
+        price = prices.get(row['symbol'])
+        row['price'] = float(price) if price is not None else None
+        row['to_gap_pct'] = round((row['gap_low'] / row['price'] - 1) * 100, 2) if price else None
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def stock_fvg_signals(request):
+    """Gap signals of one scan day with both variants' plans.
+
+    GET /api/stock-fvg/signals/?date=YYYY-MM-DD (default: latest).
+    """
+    dates = list(StockFvgOrder.objects.order_by('-signal_date')
+                 .values_list('signal_date', flat=True).distinct()[:60])
+    day = request.query_params.get('date') or (dates[0] if dates else None)
+    orders = StockFvgOrder.objects.select_related('config').filter(signal_date=day) if day else []
+    rows = _group_signals(orders)
+    _attach_prices(rows)
+    blocked = any(v['skip_reason'] == 'market_filter' for r in rows for v in r['variants'].values())
+    return Response({
+        'date': day,
+        'dates': dates,
+        'market_ok': not blocked,
+        'count': len(rows),
+        'signals': rows,
+        'updated_at': timezone.now(),
+    })

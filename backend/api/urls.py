@@ -105,6 +105,7 @@ from signals.views.stock_meanrev import (
 )
 from signals.views.stock_fvg import (
     stock_fvg_orders_list,
+    stock_fvg_signals,
     stock_fvg_trades_list,
     stock_fvg_open_positions,
     stock_fvg_summary,
@@ -241,6 +242,7 @@ urlpatterns = [
     path('stock-meanrev/trades/<int:trade_id>/close/', stock_meanrev_close_trade,
          name='stock-meanrev-close-trade'),
     path('stock-fvg/orders/', stock_fvg_orders_list, name='stock-fvg-orders'),
+    path('stock-fvg/signals/', stock_fvg_signals, name='stock-fvg-signals'),
     path('stock-fvg/<str:variant>/trades/', stock_fvg_trades_list, name='stock-fvg-trades'),
     path('stock-fvg/<str:variant>/positions/', stock_fvg_open_positions, name='stock-fvg-positions'),
     path('stock-fvg/<str:variant>/summary/', stock_fvg_summary, name='stock-fvg-summary'),
