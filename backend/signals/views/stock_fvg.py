@@ -340,6 +340,7 @@ def stock_fvg_signals(request):
         'date': day,
         'dates': dates,
         'market_ok': not blocked,
+        'market_filter': dict(StockFvgConfig.objects.values_list('name', 'market_filter')),
         'count': len(rows),
         'signals': rows,
         'updated_at': timezone.now(),

@@ -319,6 +319,7 @@ def test_signals_endpoint_groups_variants(client, config_a):
     with mock.patch.object(scanner, 'fetch_prices', return_value={'NVDAUSDT': Decimal('104')}):
         res = client.get('/api/stock-fvg/signals/').json()
     assert res['count'] == 1 and res['market_ok'] is False
+    assert res['market_filter'] == {'A': True, 'B': True}
     row = res['signals'][0]
     assert row['ticker'] == 'NVDA' and row['price'] == 104.0
     assert row['to_gap_pct'] == pytest.approx(-3.85, abs=0.01)
