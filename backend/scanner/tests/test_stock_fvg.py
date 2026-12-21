@@ -380,3 +380,51 @@ def test_session_bars_drop_stocks_without_that_session():
     cut = scanner.session_bars(bars_by, date(2026, 12, 10))
     assert list(cut) == ['NVDA']
     assert cut['NVDA'].index[-1].date() == date(2026, 12, 10)
+
+
+@pytest.mark.django_db
+def test_forced_scan_rechecks_latest_session(config_a, memory_cache, scan_inputs):
+    make_order(config_a, ticker='AMD', day=date(2026, 12, 11))
+    result = scanner.run_scan(force=True)
+    assert result['sessions'] == ['2026-12-11']
+    assert StockFvgOrder.objects.filter(config=config_a, ticker='NVDA').count() == 1
+    scanner.run_scan(force=True)
+    assert StockFvgOrder.objects.filter(config=config_a, ticker='NVDA').count() == 1
+
+
+@pytest.fixture
+def scan_cache(monkeypatch):
+    """In-memory cache for the scan lock, queue flag and last result."""
+    from django.core.cache.backends.locmem import LocMemCache
+    memory = LocMemCache('fvg-scan-state-test', {})
+    monkeypatch.setattr(scanner, 'cache', memory)
+    return memory
+
+
+@pytest.mark.django_db
+def test_manual_scan_endpoints(django_user_model, scan_cache):
+    from rest_framework.test import APIClient
+    client = APIClient()
+    url = '/api/stock-fvg/scan/run/'
+    assert client.get('/api/stock-fvg/scan/').json() == {'running': False, 'last': None}
+    assert client.post(url).status_code in (401, 403)
+    user = django_user_model.objects.create_user(username='u', email='u@example.com', password='x')
+    client.force_authenticate(user)
+    assert client.post(url).status_code == 403
+    user.is_staff = True
+    user.save()
+    with mock.patch.object(scanner.scan_stock_fvg, 'delay') as delay:
+        assert client.post(url).status_code == 202
+        assert client.post(url).status_code == 409
+    delay.assert_called_once_with(force=True)
+    assert client.get('/api/stock-fvg/scan/').json()['running'] is True
+
+
+@pytest.mark.django_db
+def test_task_records_result_and_clears_queue(scan_cache):
+    scan_cache.set(scanner.SCAN_QUEUED_KEY, '1')
+    with mock.patch.object(scanner, 'run_scan', return_value={'sessions': ['2026-12-11'], 'variants': []}):
+        scanner.scan_stock_fvg.run(force=True)
+    state = scanner.scan_state()
+    assert state['running'] is False
+    assert state['last']['manual'] is True and state['last']['result']['sessions'] == ['2026-12-11']

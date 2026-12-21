@@ -51,6 +51,9 @@ from scanner.strategies.stock_meanrev_engine import bars_frame
 logger = logging.getLogger(__name__)
 
 SCAN_LOCK_KEY = 'stock_fvg_scan_lock'
+SCAN_QUEUED_KEY = 'stock_fvg_scan_queued'
+SCAN_RESULT_KEY = 'stock_fvg_scan_last'
+SCAN_QUEUED_TTL = 900
 MONITOR_LOCK_KEY = 'stock_fvg_monitor_lock'
 SCAN_LOCK_TTL = 3000
 MONITOR_LOCK_TTL = 280
@@ -589,8 +592,29 @@ def last_scanned():
     return last_done(SCAN_NAME) or StockFvgOrder.objects.aggregate(day=Max('signal_date'))['day']
 
 
-def run_scan():
+def due_sessions(spy_bars, force):
+    """Sessions this pass should place orders for.
+
+    Args:
+        spy_bars: SPY daily bars, or None.
+        force: Re-check the latest session even if already scanned.
+
+    Returns:
+        Session dates, oldest first.
+    """
+    sessions = session_dates(spy_bars)
+    days = sessions_to_scan(sessions, last_scanned(), MAX_CATCHUP_SESSIONS)
+    if days or not force:
+        return days
+    return sessions[-1:]
+
+
+def run_scan(force=False):
     """Pass for every enabled variant over sessions not yet scanned.
+
+    Args:
+        force: Re-check the latest session even when it was already
+            scanned (manual scans). Orders stay one per session.
 
     Returns:
         Summary dict for the task result, or a skip reason when no
@@ -601,7 +625,7 @@ def run_scan():
     if not configs:
         return {'skipped': 'disabled'}
     spy_bars, _kind = fetch_stock(MARKET_TICKER)
-    days = sessions_to_scan(session_dates(spy_bars), last_scanned(), MAX_CATCHUP_SESSIONS)
+    days = due_sessions(spy_bars, force)
     if not days:
         return {'skipped': 'up_to_date'}
     universe = load_universe([])
@@ -616,19 +640,81 @@ def run_scan():
             'universe': len(universe), 'variants': results}
 
 
+def scan_state():
+    """Whether a scan is queued or running, and the last result.
+
+    Returns:
+        Dict with ``running`` and ``last`` (or None).
+    """
+    running = cache.get(SCAN_LOCK_KEY) is not None or cache.get(SCAN_QUEUED_KEY) is not None
+    return {'running': running, 'last': cache.get(SCAN_RESULT_KEY)}
+
+
+def remember_result(result, manual):
+    """Store the outcome of the latest pass for the status endpoint.
+
+    Args:
+        result: Summary dict or ``{'error': ...}``.
+        manual: Whether the pass was started by hand.
+
+    Side effects:
+        Writes a non-expiring cache key.
+    """
+    cache.set(SCAN_RESULT_KEY, {'finished_at': timezone.now().isoformat(),
+                                'manual': manual, 'result': result}, timeout=None)
+
+
+def run_and_remember(force):
+    """Run one pass and record its outcome.
+
+    Args:
+        force: Passed to ``run_scan``.
+
+    Returns:
+        Summary dict.
+
+    Raises:
+        Exception: Whatever ``run_scan`` raised, after recording it.
+    """
+    try:
+        result = run_scan(force=force)
+    except Exception as exc:
+        remember_result({'error': str(exc)}, force)
+        raise
+    if force or 'skipped' not in result:
+        remember_result(result, force)
+    return result
+
+
 @shared_task(name='scanner.tasks.stock_fvg_scanner.scan_stock_fvg', bind=True, max_retries=0)
-def scan_stock_fvg(self):
-    """Run the daily stock FVG pass under a Redis lock.
+def scan_stock_fvg(self, force=False):
+    """Run the stock FVG pass under a Redis lock.
+
+    Args:
+        force: Re-check the latest session (manual scans).
 
     Returns:
         Summary dict, or a skip reason.
     """
+    cache.delete(SCAN_QUEUED_KEY)
     if not cache.add(SCAN_LOCK_KEY, '1', timeout=SCAN_LOCK_TTL):
         return {'skipped': 'locked'}
     try:
-        return run_scan()
+        return run_and_remember(force)
     finally:
         cache.delete(SCAN_LOCK_KEY)
+
+
+def queue_manual_scan():
+    """Queue a forced scan unless one is already queued or running.
+
+    Returns:
+        True when a scan was queued.
+    """
+    if scan_state()['running'] or not cache.add(SCAN_QUEUED_KEY, '1', timeout=SCAN_QUEUED_TTL):
+        return False
+    scan_stock_fvg.delay(force=True)
+    return True
 
 
 def aware(ts):
