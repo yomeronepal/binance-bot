@@ -11,6 +11,7 @@ const DAYTRADE_SOURCE = {
   closeUrl: (id) => `/daytrade/trades/${id}/close/`,
   sessionsUrl: '/daytrade/sessions/',
   storagePrefix: 'daytrade_perf_',
+  journalBot: 'daytrade',
   features: { filters: true, windowFilters: false, sessionWindows: true, export: false, report: true, graphs: true, replay: false },
 };
 

@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { TrendingUp, TrendingDown, Clock } from 'lucide-react';
 
 const formatPrice = (price) => {
@@ -30,6 +31,7 @@ const MetricPill = ({ label, value, color = 'text-gray-900 dark:text-white' }) =
 );
 
 const DayTradeSignalCard = ({ signal }) => {
+  const navigate = useNavigate();
   const isLong = signal.direction === 'LONG';
   const entry = parseFloat(signal.entry);
   const risk = Math.abs(entry - parseFloat(signal.stop_loss));
@@ -43,7 +45,8 @@ const DayTradeSignalCard = ({ signal }) => {
   const DirIcon = isLong ? TrendingUp : TrendingDown;
 
   return (
-    <div className={`relative bg-white dark:bg-gray-800/90 backdrop-blur-sm rounded-xl border ${borderColor} hover:shadow-xl transition-all duration-300 overflow-hidden group`}>
+    <div onClick={() => navigate(`/journal/daytrade/signal/${signal.id}`)} title="Open trade journal"
+      className={`relative cursor-pointer bg-white dark:bg-gray-800/90 backdrop-blur-sm rounded-xl border ${borderColor} hover:shadow-xl transition-all duration-300 overflow-hidden group`}>
       <div className={`absolute inset-0 bg-gradient-to-br ${accentGradient} opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none`} />
       <div className="relative p-4 space-y-3">
         <div className="flex items-center justify-between">

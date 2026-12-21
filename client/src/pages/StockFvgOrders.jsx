@@ -1,5 +1,6 @@
 import React, { useEffect, useCallback, useState } from 'react';
 import axios from 'axios';
+import { Link } from 'react-router-dom';
 import { Signal, RefreshCw } from 'lucide-react';
 
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
@@ -36,7 +37,7 @@ const FilterSelect = ({ value, onChange, options, label }) => (
 
 const OrderRow = ({ order }) => (
   <tr className="border-t border-gray-200 dark:border-gray-700/50 text-sm">
-    <td className="px-3 py-2 font-semibold text-gray-900 dark:text-white">{order.ticker}</td>
+    <td className="px-3 py-2 font-semibold"><Link to={`/journal/stockfvg/signal/${order.id}`} className="text-gray-900 dark:text-white hover:text-indigo-500">{order.ticker}</Link></td>
     <td className="px-3 py-2 text-gray-500">{order.variant}</td>
     <td className="px-3 py-2 text-gray-500">{order.signal_date}</td>
     <td className="px-3 py-2 text-right text-gray-900 dark:text-white">{fmt(order.limit_price)}</td>

@@ -2942,6 +2942,7 @@ class BreakoutRetestSetupAdmin(admin.ModelAdmin):
     readonly_fields = [f.name for f in BreakoutRetestSetup._meta.fields]
 
 
+from signals.models.journal import TradeJournalNote
 from signals.models.stock_fvg import (
     StockFvgConfig,
     StockFvgOrder,
@@ -2999,3 +3000,12 @@ class StockFvgOrderAdmin(admin.ModelAdmin):
     list_filter = ('config', 'status', 'skip_reason')
     search_fields = ('ticker', 'symbol')
     readonly_fields = [f.name for f in StockFvgOrder._meta.fields]
+
+
+@admin.register(TradeJournalNote)
+class TradeJournalNoteAdmin(admin.ModelAdmin):
+    """Users' journal notes on bot signals and trades."""
+
+    list_display = ('user', 'bot', 'kind', 'object_id', 'tags', 'updated_at')
+    list_filter = ('bot', 'kind')
+    search_fields = ('text', 'user__username')

@@ -6,6 +6,7 @@ from . import (
     chart,
     daytrade,
     futures,
+    journal,
     mltuning,
     montecarlo,
     optimization,
