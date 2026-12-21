@@ -32,11 +32,21 @@ const MarketBanner = ({ data }) => {
   );
 };
 
-const EmptyState = () => (
+const EmptyState = ({ active }) => (
   <div className="bg-white dark:bg-gray-800/30 border border-gray-200 dark:border-gray-700 rounded-lg p-12 text-center shadow-sm">
-    <p className="text-gray-500 dark:text-gray-400">No signals yet — the engine scans Mon–Fri at 21:25 UTC, after the US close.</p>
+    <p className="text-gray-500 dark:text-gray-400">
+      {active
+        ? 'No active signals — every buy limit has filled or expired. New gaps are scanned after each US close (21:25 UTC).'
+        : 'No signals on this day.'}
+    </p>
   </div>
 );
+
+const subtitle = (data) => {
+  if (!data) return 'Daily bullish fair value gaps';
+  if (data.mode === 'active') return `${data.count} active · buy limits waiting for price to dip into the gap`;
+  return `${data.count} bullish gaps on ${data.date} · deepest gap first`;
+};
 
 const useSignals = (day) => {
   const [data, setData] = useState(null);
@@ -156,13 +166,14 @@ const StockFvgSignals = () => {
             <div>
               <h1 className="text-xl sm:text-3xl font-bold text-gray-900 dark:text-white">Stock FVG Signals</h1>
               <p className="text-gray-600 dark:text-gray-400 text-xs sm:text-base">
-                Daily bullish fair value gaps · {data?.date ? `${data.count} on ${data.date}` : 'deepest gap first'}
+                {subtitle(data)}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <select value={day || data?.date || ''} onChange={(e) => setDay(e.target.value)}
+            <select value={day} onChange={(e) => setDay(e.target.value)} title="Active signals or one scan day's history"
               className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-white">
+              <option value="">Active signals</option>
               {(data?.dates || []).map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
             <button onClick={scan.start} disabled={scan.running} title="Scan every stock for new gaps now"
@@ -181,9 +192,9 @@ const StockFvgSignals = () => {
         {error && <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-red-500 text-sm mb-4">{error}</div>}
         <MarketBanner data={data} />
 
-        {signals.length === 0 ? <EmptyState /> : (
+        {signals.length === 0 ? <EmptyState active={!day} /> : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {signals.map((s) => <StockFvgSignalCard key={s.ticker} signal={s} />)}
+            {signals.map((s) => <StockFvgSignalCard key={`${s.ticker}-${s.signal_date}`} signal={s} />)}
           </div>
         )}
       </div>

@@ -332,7 +332,27 @@ def test_signals_endpoint_groups_variants(client, config_a):
 @pytest.mark.django_db
 def test_signals_endpoint_empty(client):
     res = client.get('/api/stock-fvg/signals/').json()
-    assert res['count'] == 0 and res['date'] is None
+    assert res['count'] == 0 and res['date'] is None and res['mode'] == 'active'
+
+
+@pytest.mark.django_db
+def test_active_signals_hide_filled_and_expired(client, config_a):
+    make_order(config_a, ticker='NVDA', day=date(2026, 12, 18))
+    make_order(config_a, ticker='AMD', day=date(2026, 12, 17))
+    make_order(config_a, ticker='MU', day=date(2026, 12, 18))
+    StockFvgOrder.objects.filter(ticker='AMD').update(status='EXPIRED')
+    StockFvgOrder.objects.filter(ticker='MU').update(status='FILLED')
+    now = datetime(2026, 12, 21, 17, 0, tzinfo=dt_timezone.utc)
+    with mock.patch.object(scanner, 'fetch_prices', return_value={}), \
+            mock.patch('signals.views.stock_fvg.timezone.now', return_value=now):
+        active = client.get('/api/stock-fvg/signals/').json()
+        history = client.get('/api/stock-fvg/signals/?date=2026-12-18').json()
+    assert [r['ticker'] for r in active['signals']] == ['NVDA']
+    plan = active['signals'][0]['variants']['A']
+    assert plan['sessions_left'] == 20 and plan['expires_on'] == '2027-01-20'
+    assert history['mode'] == 'day' and {r['ticker'] for r in history['signals']} == {'NVDA', 'MU'}
+    filled = next(r for r in history['signals'] if r['ticker'] == 'MU')['variants']['A']
+    assert filled['sessions_left'] is None
 
 
 @pytest.fixture

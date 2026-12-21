@@ -6,6 +6,7 @@ expects; the orders list covers both.
 """
 from decimal import Decimal
 
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status as http_status
 from rest_framework.decorators import api_view, permission_classes
@@ -247,20 +248,41 @@ def stock_fvg_summary(request, variant):
     return Response(payload)
 
 
-def _plan(order):
+def _expiry_fields(order, now):
+    """Sessions left and last fill day of a resting order.
+
+    Args:
+        order: ``StockFvgOrder`` with its config loaded.
+        now: Aware datetime.
+
+    Returns:
+        Dict with ``sessions_left`` and ``expires_on`` (None unless
+        the order is still pending).
+    """
+    from scanner.services.nyse_calendar import expiry
+    if order.status != 'PENDING':
+        return {'sessions_left': None, 'expires_on': None}
+    left, last_day = expiry(order.signal_date, order.config.order_valid_days, now)
+    return {'sessions_left': left, 'expires_on': last_day.isoformat()}
+
+
+def _plan(order, now):
     """Entry, stop and target a variant uses for one order.
 
     Args:
         order: ``StockFvgOrder`` with its config loaded.
+        now: Aware datetime, for the expiry countdown.
 
     Returns:
-        Dict with the variant's status, prices and risk percent.
+        Dict with the variant's status, prices, risk percent and
+        expiry.
     """
     from scanner.strategies.stock_fvg_engine import stop_for, target_for
     config = order.config
     entry = float(order.limit_price)
     stop = stop_for(entry, float(order.atr), config)
     return {
+        **_expiry_fields(order, now),
         'id': order.id,
         'status': order.status,
         'skip_reason': order.skip_reason,
@@ -293,20 +315,36 @@ def _signal_row(order):
     }
 
 
-def _group_signals(orders):
-    """One row per stock, holding each variant's plan.
+def _group_signals(orders, now):
+    """One row per stock and signal day, holding each variant's plan.
 
     Args:
-        orders: Orders of a single signal date.
+        orders: Orders to group.
+        now: Aware datetime.
 
     Returns:
-        Rows sorted by gap size, largest first.
+        Rows, newest signal day first, then largest gap first.
     """
     rows = {}
     for order in orders:
-        row = rows.setdefault(order.ticker, _signal_row(order))
-        row['variants'][order.config.name] = _plan(order)
-    return sorted(rows.values(), key=lambda r: -r['gap_atr'])
+        row = rows.setdefault((order.ticker, order.signal_date), _signal_row(order))
+        row['variants'][order.config.name] = _plan(order, now)
+    return sorted(rows.values(), key=lambda r: (-r['signal_date'].toordinal(), -r['gap_atr']))
+
+
+def _active_orders():
+    """Every order of signals that still have a resting buy limit.
+
+    Returns:
+        Queryset of orders (all variants) of those signals.
+    """
+    keys = set(StockFvgOrder.objects.filter(status='PENDING').values_list('ticker', 'signal_date'))
+    if not keys:
+        return StockFvgOrder.objects.none()
+    match = Q()
+    for ticker, day in keys:
+        match |= Q(ticker=ticker, signal_date=day)
+    return StockFvgOrder.objects.select_related('config').filter(match)
 
 
 def _attach_prices(rows):
@@ -355,18 +393,23 @@ def stock_fvg_scan_now(request):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def stock_fvg_signals(request):
-    """Gap signals of one scan day with both variants' plans.
+    """Gap signals with both variants' plans and expiry.
 
-    GET /api/stock-fvg/signals/?date=YYYY-MM-DD (default: latest).
+    GET /api/stock-fvg/signals/ lists active signals (any buy limit
+    still resting, from any day), like the day-trade signals page.
+    GET /api/stock-fvg/signals/?date=YYYY-MM-DD lists one scan day,
+    whatever the orders' status.
     """
     dates = list(StockFvgOrder.objects.order_by('-signal_date')
                  .values_list('signal_date', flat=True).distinct()[:60])
-    day = request.query_params.get('date') or (dates[0] if dates else None)
-    orders = StockFvgOrder.objects.select_related('config').filter(signal_date=day) if day else []
-    rows = _group_signals(orders)
+    day = request.query_params.get('date')
+    orders = StockFvgOrder.objects.select_related('config').filter(signal_date=day) if day else _active_orders()
+    now = timezone.now()
+    rows = _group_signals(orders, now)
     _attach_prices(rows)
     blocked = any(v['skip_reason'] == 'market_filter' for r in rows for v in r['variants'].values())
     return Response({
+        'mode': 'day' if day else 'active',
         'date': day,
         'dates': dates,
         'market_ok': not blocked,

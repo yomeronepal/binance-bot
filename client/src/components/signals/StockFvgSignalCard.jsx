@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { TrendingUp, Clock } from 'lucide-react';
+import { TrendingUp, Clock, Hourglass } from 'lucide-react';
 
 const formatPrice = (price) => {
   if (price === null || price === undefined) return 'N/A';
@@ -50,6 +50,26 @@ const MetricPill = ({ label, value, sub, color = 'text-gray-900 dark:text-white'
   </div>
 );
 
+const shortDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' });
+
+const expiryText = (plan) => {
+  if (plan.sessions_left === null || plan.sessions_left === undefined) return null;
+  if (plan.sessions_left <= 0) return 'Expires at the next scan';
+  const unit = plan.sessions_left === 1 ? 'session' : 'sessions';
+  return `Expires in ${plan.sessions_left} ${unit} · last day ${shortDate(plan.expires_on)}`;
+};
+
+const ExpiryLine = ({ plan }) => {
+  const text = expiryText(plan);
+  if (!text) return null;
+  const urgent = plan.sessions_left <= 2;
+  return (
+    <div className={`flex items-center gap-1 text-[10px] ${urgent ? 'text-amber-500' : 'text-gray-500 dark:text-gray-400'}`}>
+      <Hourglass className="w-3 h-3" />{text}
+    </div>
+  );
+};
+
 const PlanBlock = ({ name, plan, onOpen }) => {
   if (!plan) return null;
   const [label, style] = statusChip(plan);
@@ -64,7 +84,10 @@ const PlanBlock = ({ name, plan, onOpen }) => {
         <MetricPill label="Stop" value={formatPrice(plan.stop)} color="text-rose-500" />
         <MetricPill label="Target" value={formatPrice(plan.target)} color="text-emerald-500" />
       </div>
-      <div className="text-[10px] text-gray-500 dark:text-gray-400 text-right">risk {plan.risk_pct}% · R:R 1:{name === 'A' ? '2' : '3'}</div>
+      <div className="flex items-center justify-between">
+        <ExpiryLine plan={plan} />
+        <span className="text-[10px] text-gray-500 dark:text-gray-400 ml-auto">risk {plan.risk_pct}% · R:R 1:{name === 'A' ? '2' : '3'}</span>
+      </div>
     </div>
   );
 };
