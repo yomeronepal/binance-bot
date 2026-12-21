@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, BookOpen, ExternalLink, RefreshCw, CandlestickChart } from 'lucide-react';
+import { ArrowLeft, BookOpen, ExternalLink, RefreshCw, CandlestickChart, Maximize2 } from 'lucide-react';
 import api from '../services/api';
 import { useAuthStore } from '../store/useAuthStore';
-import JournalChart from '../components/journal/JournalChart';
+import JournalChart, { JournalChartFullscreen } from '../components/journal/JournalChart';
 import { Card, NotesPanel, PlanPanel, PositionPanel, TimelinePanel, WhyPanel } from '../components/journal/JournalPanels';
 
 const REFRESH_MS = 30000;
@@ -95,6 +95,16 @@ const RelatedLinks = ({ doc, onOpen }) => {
   );
 };
 
+const ChartActions = ({ doc, onOpen, onFull }) => (
+  <div className="flex items-center gap-3">
+    <RelatedLinks doc={doc} onOpen={onOpen} />
+    <button type="button" onClick={onFull} title="Full screen"
+      className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">
+      <Maximize2 className="w-3.5 h-3.5" />Full screen
+    </button>
+  </div>
+);
+
 /**
  * Trade journal page for a bot signal or paper trade.
  * @returns {JSX.Element} The journal view.
@@ -104,6 +114,8 @@ const TradeJournal = () => {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuthStore();
   const { base, doc, chart, error, loading, load, refreshPosition } = useJournal(bot, kind, id);
+  const [full, setFull] = useState(false);
+  const closeFull = useCallback(() => setFull(false), []);
 
   useEffect(() => { load(); }, [load]);
 
@@ -125,10 +137,15 @@ const TradeJournal = () => {
     <div className={shell}>
       <div className="max-w-7xl mx-auto">
         <Header doc={doc} loading={loading} onBack={() => navigate(-1)} onRefresh={load} />
+        {full && chart && (
+          <JournalChartFullscreen data={chart} onClose={closeFull}
+            title={`${doc.symbol} · ${doc.direction} · ${doc.bot_label} · ${doc.timeframe}`} />
+        )}
         {error && <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-amber-600 text-sm mb-4">{error}</div>}
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2 space-y-4">
-            <Card title="Chart" icon={CandlestickChart} right={<RelatedLinks doc={doc} onOpen={(k, pk) => navigate(`/journal/${bot}/${k}/${pk}`)} />}>
+            <Card title="Chart" icon={CandlestickChart}
+              right={<ChartActions doc={doc} onOpen={(k, pk) => navigate(`/journal/${bot}/${k}/${pk}`)} onFull={() => setFull(true)} />}>
               <div className="-m-4">
                 <JournalChart data={chart} />
               </div>

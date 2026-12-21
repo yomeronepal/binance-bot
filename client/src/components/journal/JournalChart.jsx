@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { createChart, ColorType, LineStyle, CrosshairMode } from 'lightweight-charts';
 import useThemeStore from '../../store/useThemeStore';
 
 const MAIN_HEIGHT = 440;
 const PANE_HEIGHT = 120;
+const FULL_CHROME = 150;
 const BARS_BEFORE_FOCUS = 80;
 
 const colors = (isDark) => ({
@@ -109,13 +111,27 @@ const addVolume = (chart, volume) => {
   return vol;
 };
 
-const buildMain = (container, data, isDark) => {
-  const chart = createChart(container, { ...chartOptions(isDark, MAIN_HEIGHT, true), width: container.clientWidth });
+const keepLevelsInView = (levels) => (original) => {
+  const res = original();
+  const prices = (levels || []).map((lv) => lv.price);
+  if (!res || !prices.length) return res;
+  return {
+    ...res,
+    priceRange: {
+      minValue: Math.min(res.priceRange.minValue, ...prices),
+      maxValue: Math.max(res.priceRange.maxValue, ...prices),
+    },
+  };
+};
+
+const buildMain = (container, data, isDark, height) => {
+  const chart = createChart(container, { ...chartOptions(isDark, height, true), width: container.clientWidth });
   const precision = pricePrecision(data.candles);
   const priceFormat = { type: 'price', precision, minMove: 1 / 10 ** precision };
   const candles = chart.addCandlestickSeries({
     upColor: '#22c55e', downColor: '#ef4444', borderVisible: false,
     wickUpColor: '#22c55e', wickDownColor: '#ef4444', priceFormat,
+    autoscaleInfoProvider: keepLevelsInView(data.levels),
   });
   candles.setData(data.candles);
   addVolume(chart, data.volume);
@@ -186,10 +202,11 @@ const PaneLabel = ({ pane }) => (
 /**
  * TradingView-style journal chart: candles, the bot's indicators,
  * entry/stop/target lines, markers and synced indicator panes.
- * @param {{data: object}} props Chart payload from /journal/.../chart/.
+ * @param {{data: object, height: number}} props Chart payload from
+ *   /journal/.../chart/ and the main chart height in pixels.
  * @returns {JSX.Element} The chart stack.
  */
-const JournalChart = ({ data }) => {
+const JournalChart = ({ data, height = MAIN_HEIGHT }) => {
   const { theme } = useThemeStore();
   const isDark = theme === 'dark';
   const mainRef = useRef(null);
@@ -199,7 +216,7 @@ const JournalChart = ({ data }) => {
 
   useEffect(() => {
     if (!data?.candles?.length || !mainRef.current) return undefined;
-    const { chart, overlays } = buildMain(mainRef.current, data, isDark);
+    const { chart, overlays } = buildMain(mainRef.current, data, isDark, height);
     overlaysRef.current = overlays;
     const panes = (data.panes || []).map((p, i, all) => buildPane(paneRefs.current[i], p, data.candles, isDark, i === all.length - 1));
     const charts = [chart, ...panes];
@@ -209,7 +226,7 @@ const JournalChart = ({ data }) => {
     if (range) chart.timeScale().setVisibleLogicalRange(range); else chart.timeScale().fitContent();
     const observer = watchWidth([mainRef.current, ...paneRefs.current.slice(0, panes.length)], charts);
     return () => { observer.disconnect(); charts.forEach((c) => c.remove()); };
-  }, [data, isDark]);
+  }, [data, isDark, height]);
 
   useEffect(() => {
     Object.entries(overlaysRef.current).forEach(([id, s]) => s.applyOptions({ visible: !hidden[id] }));
@@ -229,6 +246,53 @@ const JournalChart = ({ data }) => {
           <div ref={(el) => { paneRefs.current[i] = el; }} className="w-full" />
         </div>
       ))}
+    </div>
+  );
+};
+
+const fullHeight = (panes) => Math.max(320, window.innerHeight - FULL_CHROME - panes * (PANE_HEIGHT + 22));
+
+const useFullHeight = (panes) => {
+  const [height, setHeight] = useState(() => fullHeight(panes));
+  useEffect(() => {
+    const onResize = () => setHeight(fullHeight(panes));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [panes]);
+  return height;
+};
+
+const useEscapeAndLock = (onClose) => {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = previous; };
+  }, [onClose]);
+};
+
+/**
+ * Full-screen overlay showing the journal chart at window size.
+ * @param {{data: object, title: string, onClose: Function}} props
+ *   Chart payload, header text and close handler (Esc also closes).
+ * @returns {JSX.Element} The overlay.
+ */
+export const JournalChartFullscreen = ({ data, title, onClose }) => {
+  const height = useFullHeight((data?.panes || []).length);
+  useEscapeAndLock(onClose);
+  return (
+    <div className="fixed inset-0 z-[100] bg-white dark:bg-[#0b1220] flex flex-col">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-gray-800">
+        <span className="text-sm font-semibold text-gray-900 dark:text-white">{title}</span>
+        <button type="button" onClick={onClose} title="Close full screen (Esc)"
+          className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800">
+          <X className="w-4 h-4" />Close
+        </button>
+      </div>
+      <div className="flex-1 overflow-auto">
+        <JournalChart data={data} height={height} />
+      </div>
     </div>
   );
 };
