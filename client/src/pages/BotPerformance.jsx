@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Bot, TrendingUp, TrendingDown, Target, BarChart3, Clock, DollarSign, Percent, Activity, X, Calendar, Zap, RefreshCw, FileBarChart, LineChart, CirclePlay, Download, ChevronDown, FileText, FileSpreadsheet, FileJson, Shield, ShieldOff, Search } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Bot, TrendingUp, TrendingDown, Target, BarChart3, Clock, DollarSign, Percent, Activity, X, Calendar, Zap, RefreshCw, FileBarChart, LineChart, CirclePlay, Download, ChevronDown, FileText, FileSpreadsheet, FileJson, Shield, ShieldOff, Search, BookOpen } from 'lucide-react';
 import TradeReport from '../components/common/TradeReport';
 import TradeCharts from '../components/common/TradeCharts';
 import MarketRegimePanel from '../components/common/MarketRegimePanel';
@@ -37,6 +38,8 @@ export const DEFAULT_BOT_SOURCE = {
 const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
   const feat = source.features || {};
   const sk = source.storagePrefix || 'bot_perf_';
+  const navigate = useNavigate();
+  const openJournal = source.journalBot ? (tradeId) => navigate(`/journal/${source.journalBot}/trade/${tradeId}`) : undefined;
   const { user } = useAuthStore();
   const isSuperUser = user?.is_superuser;
   const [loading, setLoading] = useState(true);
@@ -907,6 +910,7 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
                         position={position}
                         isSuperUser={isSuperUser}
                         onClose={isSuperUser ? () => handleCloseTrade(position.trade_id) : null}
+                        onOpen={openJournal ? () => openJournal(position.trade_id) : null}
                       />
                     ))}
                   </div>
@@ -922,7 +926,7 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
                 <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Recent Closed Trades</h2>
                 {recentTrades.length > 0 ? (
                   <div className="bg-white dark:bg-gray-800/30 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden shadow-sm">
-                    <TradeHistoryTable trades={recentTrades.slice(0, 10)} onReplay={feat.replay ? setReplayTradeId : undefined} />
+                    <TradeHistoryTable trades={recentTrades.slice(0, 10)} onReplay={feat.replay ? setReplayTradeId : undefined} onJournal={openJournal} />
                   </div>
                 ) : (
                   <div className="bg-white dark:bg-gray-800/30 border border-gray-200 dark:border-gray-700 rounded-lg p-8 text-center shadow-sm">
@@ -951,6 +955,7 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
                           position={position}
                           isSuperUser={isSuperUser}
                           onClose={isSuperUser ? () => handleCloseTrade(position.trade_id) : null}
+                          onOpen={openJournal ? () => openJournal(position.trade_id) : null}
                         />
                       ))}
                   </div>
@@ -1022,6 +1027,7 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
                     <TradeHistoryTable
                       trades={recentTrades}
                       onReplay={feat.replay ? setReplayTradeId : undefined}
+                      onJournal={openJournal}
                     />
                   </div>
 
@@ -1143,14 +1149,15 @@ const DualTime = ({ value, align = 'left' }) => {
   );
 };
 
-const PositionCard = ({ position, isSuperUser, onClose }) => {
+const PositionCard = ({ position, isSuperUser, onClose, onOpen }) => {
   const pnl = parseFloat(position.unrealized_pnl || 0);
   const pnlPct = parseFloat(position.unrealized_pnl_pct || 0);
   const priceChangePct = parseFloat(position.price_change_pct || 0);
   const hasLivePrice = position.has_real_time_price;
 
   return (
-    <div className="bg-white dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden hover:border-blue-400 dark:hover:border-blue-500/50 transition-all shadow-sm relative group">
+    <div onClick={onOpen || undefined} title={onOpen ? 'Open trade journal' : undefined}
+      className={`bg-white dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden hover:border-blue-400 dark:hover:border-blue-500/50 transition-all shadow-sm relative group ${onOpen ? 'cursor-pointer' : ''}`}>
       <div className={`h-1 ${pnl >= 0 ? 'bg-green-500' : 'bg-red-500'}`} />
 
       {isSuperUser && onClose && (
@@ -1249,7 +1256,7 @@ const PositionCard = ({ position, isSuperUser, onClose }) => {
   );
 };
 
-const TradeHistoryTable = ({ trades, onReplay }) => {
+const TradeHistoryTable = ({ trades, onReplay, onJournal }) => {
   return (
     <div>
       <table className="w-full text-xs sm:text-sm">
@@ -1340,6 +1347,12 @@ const TradeHistoryTable = ({ trades, onReplay }) => {
                     className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                     <CirclePlay className="w-4 h-4 text-blue-500" />
                   </button>
+                  {onJournal && (
+                    <button onClick={() => onJournal(trade.id)} title="Open trade journal"
+                      className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
+                      <BookOpen className="w-4 h-4 text-indigo-500" />
+                    </button>
+                  )}
                 </td>
               </tr>
             );

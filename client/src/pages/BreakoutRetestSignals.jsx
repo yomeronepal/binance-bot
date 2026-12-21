@@ -1,5 +1,6 @@
 import React, { useEffect, useCallback, useState } from 'react';
 import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
 import { Signal, RefreshCw, TrendingUp, TrendingDown } from 'lucide-react';
 
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
@@ -37,10 +38,12 @@ const PriceBox = ({ label, value, tone }) => (
 );
 
 const SetupCard = ({ setup }) => {
+  const navigate = useNavigate();
   const isLong = setup.direction === 'LONG';
   const DirIcon = isLong ? TrendingUp : TrendingDown;
   return (
-    <div className={`bg-white dark:bg-gray-800/90 rounded-xl border ${isLong ? 'border-emerald-500/30' : 'border-rose-500/30'} p-4 space-y-3 shadow-sm`}>
+    <div onClick={() => navigate(`/journal/breakout/signal/${setup.id}`)} title="Open trade journal"
+      className={`cursor-pointer hover:shadow-lg transition-shadow bg-white dark:bg-gray-800/90 rounded-xl border ${isLong ? 'border-emerald-500/30' : 'border-rose-500/30'} p-4 space-y-3 shadow-sm`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 min-w-0">
           <span className="font-bold text-gray-900 dark:text-white truncate">{setup.symbol}</span>

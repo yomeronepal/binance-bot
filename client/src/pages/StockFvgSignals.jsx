@@ -1,5 +1,6 @@
 import React, { useEffect, useCallback, useState } from 'react';
 import axios from 'axios';
+import { Link } from 'react-router-dom';
 import { Signal, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
 
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
@@ -63,6 +64,7 @@ const PlanCell = ({ plan }) => {
       </div>
       <div className="text-[10px] text-gray-500">risk {plan.risk_pct}%</div>
       <span className={`inline-block mt-1 text-[10px] px-1.5 py-0.5 rounded ${STATUS_STYLES[plan.status] || ''}`}>{statusText(plan)}</span>
+      <Link to={`/journal/stockfvg/signal/${plan.id}`} className="block mt-1 text-[11px] text-indigo-500 hover:underline">Journal →</Link>
     </td>
   );
 };
@@ -75,7 +77,7 @@ const distanceStyle = (pct) => {
 const SignalRow = ({ row }) => (
   <tr className="border-t border-gray-200 dark:border-gray-700/50 text-sm">
     <td className="px-3 py-2 align-top">
-      <div className="font-semibold text-gray-900 dark:text-white">{row.ticker}</div>
+      <Link to={`/journal/stockfvg/signal/${(row.variants.A || row.variants.B)?.id}`} className="font-semibold text-gray-900 dark:text-white hover:text-indigo-500">{row.ticker}</Link>
       <div className="text-[10px] text-gray-500">{row.symbol}</div>
     </td>
     <td className="px-3 py-2 text-right align-top text-gray-900 dark:text-white">{fmt(row.signal_close)}</td>
