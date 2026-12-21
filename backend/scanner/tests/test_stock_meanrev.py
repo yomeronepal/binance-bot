@@ -235,3 +235,28 @@ def test_funding_failure_counts_as_zero(config):
     with mock.patch.object(scanner, '_funding_async', mock.Mock()), \
             mock.patch.object(scanner.asyncio, 'run', side_effect=RuntimeError('down')):
         assert scanner.funding_paid(trade, trade.entry_time + timedelta(days=2)) == 0
+
+
+@pytest.fixture
+def memory_cache(monkeypatch):
+    """Keep scan bookkeeping out of the shared Redis cache."""
+    from django.core.cache.backends.locmem import LocMemCache
+    from scanner.services import session_catchup
+    monkeypatch.setattr(session_catchup, 'cache', LocMemCache('mr-catchup-test', {}))
+
+
+def test_scan_runs_once_per_session(config, memory_cache, monkeypatch):
+    """A second pass on the same session does nothing."""
+    spy = bars(series(np.linspace(300, 400, 30)))
+    spy.index = series(np.linspace(300, 400, 30)).index
+    monkeypatch.setattr(scanner, 'fetch_bars', lambda ticker, now=None: spy)
+    monkeypatch.setattr(scanner, 'load_bars', lambda tickers: {})
+    monkeypatch.setattr(scanner, 'fetch_prices', lambda symbols: {})
+    assert scanner.run_scan()['session'] == '2026-12-11'
+    assert scanner.run_scan() == {'skipped': 'up_to_date'}
+
+
+def test_scan_waits_when_spy_unavailable(config, memory_cache, monkeypatch):
+    """No SPY bars means no session to scan yet."""
+    monkeypatch.setattr(scanner, 'fetch_bars', lambda ticker, now=None: None)
+    assert scanner.run_scan() == {'skipped': 'up_to_date'}

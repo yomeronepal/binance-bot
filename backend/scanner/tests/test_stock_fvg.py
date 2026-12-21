@@ -333,3 +333,50 @@ def test_signals_endpoint_groups_variants(client, config_a):
 def test_signals_endpoint_empty(client):
     res = client.get('/api/stock-fvg/signals/').json()
     assert res['count'] == 0 and res['date'] is None
+
+
+@pytest.fixture
+def memory_cache(monkeypatch):
+    """Keep scan bookkeeping out of the shared Redis cache."""
+    from django.core.cache.backends.locmem import LocMemCache
+    from scanner.services import session_catchup
+    monkeypatch.setattr(session_catchup, 'cache', LocMemCache('fvg-catchup-test', {}))
+
+
+@pytest.fixture
+def scan_inputs(monkeypatch):
+    """Offline SPY, universe, stock bars and prices for run_scan."""
+    monkeypatch.setattr(scanner, 'fetch_stock', lambda ticker: (daily_bars(np.linspace(300, 400, 250)), 'ETF'))
+    monkeypatch.setattr(scanner, 'load_universe', lambda tickers: {'NVDA': 'NVDAUSDT'})
+    monkeypatch.setattr(scanner, 'load_stocks', lambda tickers: {'NVDA': gap_bars()})
+    monkeypatch.setattr(scanner, 'fetch_prices', lambda symbols: {})
+
+
+@pytest.mark.django_db
+def test_scan_runs_once_per_session(config_a, memory_cache, scan_inputs):
+    assert scanner.run_scan()['sessions'] == ['2026-12-11']
+    order = StockFvgOrder.objects.get(config=config_a, ticker='NVDA')
+    assert order.status == 'PENDING'
+    assert order.checked_until == datetime(2026, 12, 11, 21, 25, tzinfo=dt_timezone.utc)
+    assert scanner.run_scan() == {'skipped': 'up_to_date'}
+
+
+@pytest.mark.django_db
+def test_scan_catches_up_missed_sessions(config_a, memory_cache, scan_inputs):
+    from scanner.services.session_catchup import last_done, mark_done
+    mark_done('stock_fvg', date(2026, 12, 8))
+    assert scanner.run_scan()['sessions'] == ['2026-12-09', '2026-12-10', '2026-12-11']
+    assert last_done('stock_fvg') == date(2026, 12, 11)
+
+
+@pytest.mark.django_db
+def test_scan_falls_back_to_newest_order_date(config_a, memory_cache, scan_inputs):
+    make_order(config_a, ticker='AMD', day=date(2026, 12, 11))
+    assert scanner.run_scan() == {'skipped': 'up_to_date'}
+
+
+def test_session_bars_drop_stocks_without_that_session():
+    bars_by = {'NVDA': gap_bars(), 'OLD': daily_bars(np.linspace(1, 2, 30), end=date(2026, 12, 9))}
+    cut = scanner.session_bars(bars_by, date(2026, 12, 10))
+    assert list(cut) == ['NVDA']
+    assert cut['NVDA'].index[-1].date() == date(2026, 12, 10)
