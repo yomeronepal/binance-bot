@@ -106,6 +106,8 @@ from signals.views.stock_meanrev import (
 from signals.views.journal import journal_chart, journal_document, journal_note
 from signals.views.stock_fvg import (
     stock_fvg_orders_list,
+    stock_fvg_scan_now,
+    stock_fvg_scan_status,
     stock_fvg_signals,
     stock_fvg_trades_list,
     stock_fvg_open_positions,
@@ -247,6 +249,8 @@ urlpatterns = [
     path('journal/<str:bot>/<str:kind>/<int:pk>/chart/', journal_chart, name='journal-chart'),
     path('journal/<str:bot>/<str:kind>/<int:pk>/note/', journal_note, name='journal-note'),
     path('stock-fvg/signals/', stock_fvg_signals, name='stock-fvg-signals'),
+    path('stock-fvg/scan/', stock_fvg_scan_status, name='stock-fvg-scan-status'),
+    path('stock-fvg/scan/run/', stock_fvg_scan_now, name='stock-fvg-scan-now'),
     path('stock-fvg/<str:variant>/trades/', stock_fvg_trades_list, name='stock-fvg-trades'),
     path('stock-fvg/<str:variant>/positions/', stock_fvg_open_positions, name='stock-fvg-positions'),
     path('stock-fvg/<str:variant>/summary/', stock_fvg_summary, name='stock-fvg-summary'),

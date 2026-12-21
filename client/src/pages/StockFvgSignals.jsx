@@ -1,7 +1,8 @@
-import React, { useEffect, useCallback, useState } from 'react';
+import React, { useEffect, useCallback, useRef, useState } from 'react';
 import axios from 'axios';
-import { Signal, RefreshCw, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-react';
+import { Signal, RefreshCw, ShieldAlert, ShieldCheck, ShieldOff, ScanSearch } from 'lucide-react';
 import StockFvgSignalCard from '../components/signals/StockFvgSignalCard';
+import api from '../services/api';
 
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
@@ -59,9 +60,82 @@ const useSignals = (day) => {
   return { data, loading, error, refresh };
 };
 
+const SCAN_POLL_MS = 5000;
+
+const placedText = (variants) => (variants || []).map((v) => `${v.variant}: ${v.placed} new`).join(' · ');
+
+const scanResultText = (last) => {
+  if (!last) return 'No scan recorded yet';
+  const when = new Date(last.finished_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const r = last.result || {};
+  if (r.error) return `Last scan failed ${when}: ${r.error}`;
+  if (r.skipped === 'disabled') return `Last scan ${when}: both bots are disabled`;
+  if (r.skipped) return `Last scan ${when}: nothing new`;
+  return `Last scan ${when} · session ${(r.sessions || []).join(', ')} · ${r.stocks} stocks · ${placedText(r.variants)}`;
+};
+
+const scanErrorText = (err) => {
+  const code = err.response?.status;
+  if (code === 401) return 'Log in to start a scan.';
+  if (code === 403) return 'Only admins can start a scan.';
+  return err.response?.data?.detail || err.message;
+};
+
+const useManualScan = (onFinished) => {
+  const [state, setState] = useState({ running: false, last: null });
+  const [scanError, setScanError] = useState(null);
+  const wasRunning = useRef(false);
+
+  const applyState = useCallback((next) => {
+    if (wasRunning.current && !next.running) onFinished();
+    wasRunning.current = next.running;
+    setState(next);
+  }, [onFinished]);
+
+  const loadState = useCallback(async () => {
+    try {
+      const res = await axios.get(`${baseURL}/stock-fvg/scan/`);
+      applyState(res.data);
+    } catch (err) {
+      setScanError(err.message);
+    }
+  }, [applyState]);
+
+  useEffect(() => { loadState(); }, [loadState]);
+
+  useEffect(() => {
+    if (!state.running) return undefined;
+    const timer = setInterval(loadState, SCAN_POLL_MS);
+    return () => clearInterval(timer);
+  }, [state.running, loadState]);
+
+  const start = useCallback(async () => {
+    setScanError(null);
+    try {
+      const res = await api.post('/stock-fvg/scan/run/');
+      applyState(res.data);
+    } catch (err) {
+      if (err.response?.status === 409) applyState(err.response.data);
+      else setScanError(scanErrorText(err));
+    }
+  }, [applyState]);
+
+  return { ...state, scanError, start };
+};
+
+const ScanStatus = ({ running, last, scanError }) => (
+  <div className="text-xs mb-4 -mt-3">
+    {running && <span className="text-indigo-500 dark:text-indigo-400">Scanning ~160 stocks — this takes 2–3 minutes…</span>}
+    {!running && <span className="text-gray-500 dark:text-gray-400">{scanResultText(last)}</span>}
+    {scanError && <span className="ml-2 text-red-500">{scanError}</span>}
+  </div>
+);
+
 const StockFvgSignals = () => {
   const [day, setDay] = useState('');
   const { data, loading, error, refresh } = useSignals(day);
+  const afterScan = useCallback(() => { setDay(''); refresh(); }, [refresh]);
+  const scan = useManualScan(afterScan);
 
   useEffect(() => {
     refresh();
@@ -91,6 +165,11 @@ const StockFvgSignals = () => {
               className="bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-white">
               {(data?.dates || []).map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
+            <button onClick={scan.start} disabled={scan.running} title="Scan every stock for new gaps now"
+              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50">
+              <ScanSearch className={`w-4 h-4 ${scan.running ? 'animate-pulse' : ''}`} />
+              <span className="hidden sm:inline">{scan.running ? 'Scanning…' : 'Scan now'}</span>
+            </button>
             <button onClick={refresh} disabled={loading} className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Refresh</span>
@@ -98,6 +177,7 @@ const StockFvgSignals = () => {
           </div>
         </div>
 
+        <ScanStatus running={scan.running} last={scan.last} scanError={scan.scanError} />
         {error && <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-red-500 text-sm mb-4">{error}</div>}
         <MarketBanner data={data} />
 

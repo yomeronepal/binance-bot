@@ -10,7 +10,7 @@ from django.utils import timezone
 from rest_framework import status as http_status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
-from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 
 from signals.models.stock_fvg import StockFvgConfig, StockFvgOrder, StockFvgPaperTrade
@@ -320,6 +320,36 @@ def _attach_prices(rows):
         price = prices.get(row['symbol'])
         row['price'] = float(price) if price is not None else None
         row['to_gap_pct'] = round((row['gap_low'] / row['price'] - 1) * 100, 2) if price else None
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def stock_fvg_scan_status(request):
+    """Whether a stock FVG scan is running, and how the last one went.
+
+    Returns:
+        Response with ``running`` and ``last``.
+    """
+    from scanner.tasks.stock_fvg_scanner import scan_state
+    return Response(scan_state())
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def stock_fvg_scan_now(request):
+    """Queue a manual stock FVG scan (admins only).
+
+    Returns:
+        202 with the scan state when queued, 409 when a scan is
+        already queued or running, 403 for non-admin users.
+    """
+    from scanner.tasks.stock_fvg_scanner import queue_manual_scan, scan_state
+    if not request.user.is_staff:
+        return Response({'detail': 'Only admins can start a scan.'}, status=http_status.HTTP_403_FORBIDDEN)
+    if not queue_manual_scan():
+        return Response({**scan_state(), 'detail': 'A scan is already running.'},
+                        status=http_status.HTTP_409_CONFLICT)
+    return Response(scan_state(), status=http_status.HTTP_202_ACCEPTED)
 
 
 @api_view(['GET'])
