@@ -17,6 +17,12 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from scanner.services.binance_futures_client import BinanceFuturesClient
+from scanner.services.session_catchup import (
+    last_done,
+    mark_done,
+    session_dates,
+    sessions_to_scan,
+)
 from scanner.services.yahoo_daily import fetch_bars
 from scanner.strategies.stock_meanrev_engine import (
     entry_signal,
@@ -29,6 +35,8 @@ logger = logging.getLogger(__name__)
 
 SCAN_LOCK_KEY = 'stock_meanrev_scan_lock'
 SCAN_LOCK_TTL = 600
+SCAN_NAME = 'stock_meanrev'
+MARKET_TICKER = 'SPY'
 QTY_STEP = Decimal('0.0001')
 
 
@@ -350,24 +358,40 @@ def run_entries(config, bars_by, prices):
     return opened
 
 
-def run_scan():
-    """One daily pass: exits first, then entries.
+def session_due():
+    """Latest completed session if it has not been scanned yet.
 
     Returns:
-        Summary dict for the task result.
+        Session ``date``, or None when up to date or SPY is
+        unavailable. Missed older sessions are not replayed because
+        entries fill at the current price.
+    """
+    days = sessions_to_scan(session_dates(fetch_bars(MARKET_TICKER)), last_done(SCAN_NAME), 1)
+    return days[-1] if days else None
+
+
+def run_scan():
+    """One pass per completed session: exits first, then entries.
+
+    Returns:
+        Summary dict for the task result, or a skip reason.
     """
     from signals.models.stock_meanrev import StockMeanRevConfig, perp_symbol
     config = StockMeanRevConfig.get_active()
     if not config.enabled:
         return {'skipped': 'disabled'}
+    day = session_due()
+    if day is None:
+        return {'skipped': 'up_to_date'}
     tickers = config.scan_tickers()
     bars_by = load_bars(tickers)
     prices = fetch_prices([perp_symbol(t) for t in bars_by])
     closed = run_exits(config, bars_by, prices)
     opened = run_entries(config, bars_by, prices)
-    logger.info("Stock MR scan: %d/%d tickers, %d closed, %d opened",
-                len(bars_by), len(tickers), closed, opened)
-    return {'tickers': len(bars_by), 'closed': closed, 'opened': opened}
+    mark_done(SCAN_NAME, day)
+    logger.info("Stock MR scan %s: %d/%d tickers, %d closed, %d opened",
+                day, len(bars_by), len(tickers), closed, opened)
+    return {'session': day.isoformat(), 'tickers': len(bars_by), 'closed': closed, 'opened': opened}
 
 
 @shared_task(name='scanner.tasks.stock_meanrev_scanner.scan_stock_meanrev',

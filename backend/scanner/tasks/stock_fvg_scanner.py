@@ -1,9 +1,13 @@
 """Celery tasks for the daily stock FVG long engine (paper only).
 
-scan_stock_fvg runs once after each US session closes. With the real
-stocks' completed daily bars it ages open trades (time exit, stop to
-breakeven), expires stale buy limits and places new ones on fresh
-gaps, deepest first, for every enabled variant.
+scan_stock_fvg runs every hour but only works when a US session has
+closed since its last pass, so a pass missed while the host was off is
+made up at the next run (up to the last few sessions, oldest first).
+With the real stocks' completed daily bars it ages open trades (time
+exit, stop to breakeven), expires stale buy limits and places new ones
+on fresh gaps, deepest first, for every enabled variant. A late order
+rests from its session's on-time scan time, so the monitor replays the
+minutes it missed.
 monitor_stock_fvg runs every few minutes and walks the perpetuals'
 closed 1m bars to fill resting limits and close trades at the stop or
 target (the stop wins a tie, the target is a maker limit). Never
@@ -18,11 +22,18 @@ from decimal import Decimal
 import pandas as pd
 from celery import shared_task
 from django.core.cache import cache
-from django.db.models import Sum
+from django.db.models import Max, Sum
 from django.utils import timezone
 
 from scanner.indicators.indicator_utils import klines_to_dataframe
 from scanner.services.binance_futures_client import BinanceFuturesClient
+from scanner.services.session_catchup import (
+    last_done,
+    mark_done,
+    session_dates,
+    session_scan_time,
+    sessions_to_scan,
+)
 from scanner.services.yahoo_daily import DEFAULT_TZ, _chart, completed_sessions
 from scanner.strategies.stock_fvg_engine import (
     above_trend,
@@ -49,6 +60,8 @@ YAHOO_PAUSE = 0.25
 MARKET_TICKER = 'SPY'
 YAHOO_ALIASES = {'BRKB': 'BRK-B'}
 PERPETUAL_TYPES = ('PERPETUAL', 'TRADIFI_PERPETUAL')
+SCAN_NAME = 'stock_fvg'
+MAX_CATCHUP_SESSIONS = 5
 
 
 def yahoo_ticker(base_asset):
@@ -460,8 +473,60 @@ def new_orders(config, bars_by, universe, market, now):
     return placed
 
 
-def scan_variant(config, bars_by, universe, spy_bars, prices, now):
-    """One daily pass for one variant.
+def bars_through(bars, day):
+    """Daily bars up to and including one session.
+
+    Args:
+        bars: Daily bars indexed by session date, or None.
+        day: Session ``date``.
+
+    Returns:
+        The cut bars, or None when ``bars`` is None.
+    """
+    if bars is None:
+        return None
+    return bars[bars.index.date <= day]
+
+
+def session_bars(bars_by, day):
+    """Bars of every stock that traded on one session, cut there.
+
+    Args:
+        bars_by: Dict of ticker to daily bars.
+        day: Session ``date``.
+
+    Returns:
+        Dict of ticker to bars whose last row is ``day``.
+    """
+    out = {}
+    for ticker, bars in bars_by.items():
+        cut = bars_through(bars, day)
+        if len(cut) and cut.index[-1].date() == day:
+            out[ticker] = cut
+    return out
+
+
+def place_session(config, bars_by, universe, spy_bars, day, now):
+    """Place one session's buy limits as its on-time scan would have.
+
+    Args:
+        config: ``StockFvgConfig``.
+        bars_by: Dict of ticker to daily bars.
+        universe: Dict of ticker to perp symbol.
+        spy_bars: SPY daily bars, or None.
+        day: Session ``date``.
+        now: Aware datetime.
+
+    Returns:
+        Number of orders placed.
+    """
+    market = market_ok(config, bars_through(spy_bars, day))
+    placed_at = min(now, session_scan_time(day))
+    return new_orders(config, session_bars(bars_by, day), universe, market, placed_at)
+
+
+def scan_variant(config, bars_by, universe, spy_bars, prices, now, days):
+    """One pass for one variant over the sessions not yet scanned.
 
     Args:
         config: ``StockFvgConfig``.
@@ -470,16 +535,16 @@ def scan_variant(config, bars_by, universe, spy_bars, prices, now):
         spy_bars: SPY daily bars.
         prices: Dict of symbol to perp price.
         now: Aware datetime.
+        days: Session dates to place orders for, oldest first.
 
     Returns:
         Summary dict.
     """
     aged = age_trades(config, bars_by, prices, now)
     expired = expire_orders(config, bars_by)
-    market = market_ok(config, spy_bars)
-    placed = new_orders(config, bars_by, universe, market, now)
-    return {'variant': config.name, 'market_ok': market, 'placed': placed,
-            'expired': expired, **aged}
+    placed = sum(place_session(config, bars_by, universe, spy_bars, day, now) for day in days)
+    return {'variant': config.name, 'market_ok': market_ok(config, spy_bars),
+            'placed': placed, 'expired': expired, **aged}
 
 
 def open_symbols(configs):
@@ -513,25 +578,42 @@ def scan_tickers(configs, universe):
     return sorted(t for t in universe if t in wanted)
 
 
-def run_scan():
-    """Daily pass for every enabled variant.
+def last_scanned():
+    """Last session the scan finished.
 
     Returns:
-        Summary dict for the task result.
+        The recorded ``date``, else the newest order's signal date,
+        else None.
+    """
+    from signals.models.stock_fvg import StockFvgOrder
+    return last_done(SCAN_NAME) or StockFvgOrder.objects.aggregate(day=Max('signal_date'))['day']
+
+
+def run_scan():
+    """Pass for every enabled variant over sessions not yet scanned.
+
+    Returns:
+        Summary dict for the task result, or a skip reason when no
+        new session has closed.
     """
     from signals.models.stock_fvg import StockFvgConfig
     configs = [c for c in StockFvgConfig.ensure_variants() if c.enabled]
     if not configs:
         return {'skipped': 'disabled'}
+    spy_bars, _kind = fetch_stock(MARKET_TICKER)
+    days = sessions_to_scan(session_dates(spy_bars), last_scanned(), MAX_CATCHUP_SESSIONS)
+    if not days:
+        return {'skipped': 'up_to_date'}
     universe = load_universe([])
     tickers = scan_tickers(configs, universe)
     bars_by = load_stocks(tickers)
-    spy_bars, _kind = fetch_stock(MARKET_TICKER)
     now = timezone.now()
     prices = fetch_prices(open_symbols(configs))
-    results = [scan_variant(c, bars_by, universe, spy_bars, prices, now) for c in configs]
-    logger.info("Stock FVG scan: %d/%d stocks, %s", len(bars_by), len(tickers), results)
-    return {'stocks': len(bars_by), 'universe': len(universe), 'variants': results}
+    results = [scan_variant(c, bars_by, universe, spy_bars, prices, now, days) for c in configs]
+    mark_done(SCAN_NAME, days[-1])
+    logger.info("Stock FVG scan %s: %d/%d stocks, %s", days, len(bars_by), len(tickers), results)
+    return {'sessions': [d.isoformat() for d in days], 'stocks': len(bars_by),
+            'universe': len(universe), 'variants': results}
 
 
 @shared_task(name='scanner.tasks.stock_fvg_scanner.scan_stock_fvg', bind=True, max_retries=0)
