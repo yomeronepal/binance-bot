@@ -104,6 +104,7 @@ from signals.views.stock_meanrev import (
     stock_meanrev_signals_list,
 )
 from signals.views.journal import journal_chart, journal_document, journal_note
+from signals.views.strategy_guide import strategy_guide
 from signals.views.stock_fvg import (
     stock_fvg_orders_list,
     stock_fvg_scan_now,
@@ -126,41 +127,33 @@ from signals.views.daytrade import (
 
 app_name = 'api'
 
-# DRF Router for ViewSets
 router = DefaultRouter()
 router.register(r'symbols', SymbolViewSet, basename='symbol')
 router.register(r'signals', SignalViewSet, basename='signal')
 router.register(r'subscriptions', UserSubscriptionViewSet, basename='subscription')
 router.register(r'analytics', AnalyticsViewSet, basename='analytics')
-router.register(r'paper-trades', PaperTradeViewSet, basename='paper-trade')  # User-specific (auth required)
+router.register(r'paper-trades', PaperTradeViewSet, basename='paper-trade')
 router.register(r'dev/paper', PaperAccountViewSet, basename='paper-account')
 
-# Backtesting endpoints
 router.register(r'backtest', BacktestViewSet, basename='backtest')
 router.register(r'optimization', OptimizationViewSet, basename='optimization')
 router.register(r'recommendations', RecommendationViewSet, basename='recommendations')
 
-# Walk-Forward Optimization endpoints
 router.register(r'walkforward', WalkForwardOptimizationViewSet, basename='walkforward')
 
-# Monte Carlo Simulation endpoints
 router.register(r'montecarlo', MonteCarloSimulationViewSet, basename='montecarlo')
 
-# ML-Based Tuning endpoints
 router.register(r'mltuning', MLTuningJobViewSet, basename='mltuning')
 router.register(r'mlmodels', MLModelViewSet, basename='mlmodel')
 
-# Blacklist endpoints
 router.register(r'blacklist', BlacklistedSymbolViewSet, basename='blacklist')
 
-# Trading Sessions endpoints
 router.register(r'trading-sessions', TradingSessionViewSet, basename='trading-session')
 
 urlpatterns = [
     path('health/', views.health_check, name='health-check'),
     path('trading-session/', views.trading_session_status, name='trading-session'),
 
-    # Public paper trading endpoints (no auth required)
     path('public/paper-trading/', public_paper_trades_list, name='public-paper-trades'),
     path('public/paper-trading/performance/', public_performance, name='public-performance'),
     path('public/paper-trading/open-positions/', public_open_positions, name='public-open-positions'),
@@ -176,20 +169,16 @@ urlpatterns = [
     path('public/paper-trading/dashboard/', optimized_dashboard, name='public-dashboard'),
     path('public/paper-trading/dashboard/legacy/', public_paper_trading_dashboard, name='public-dashboard-legacy'),
 
-    # OPTIMIZED Dashboard endpoints (10x faster)
-    path('public/dashboard/v2/', optimized_dashboard, name='optimized-dashboard'),  # Recommended
-    path('public/dashboard/lite/', dashboard_lightweight, name='lite-dashboard'),   # Ultra-fast
+    path('public/dashboard/v2/', optimized_dashboard, name='optimized-dashboard'),
+    path('public/dashboard/lite/', dashboard_lightweight, name='lite-dashboard'),
     path('public/dashboard/clear-cache/', clear_dashboard_cache, name='clear-dashboard-cache'),
 
-    # Strategy Performance endpoints
-    path('strategy/performance/', strategy_performance, name='strategy-performance'),  # Original (requires auth)
+    path('strategy/performance/', strategy_performance, name='strategy-performance'),
 
-    # OPTIMIZED Strategy Performance endpoints (10-50x faster, public access)
-    path('strategy/performance/v2/', strategy_performance_optimized, name='strategy-performance-v2'),  # Recommended
-    path('strategy/performance/lite/', strategy_performance_lite, name='strategy-performance-lite'),   # Ultra-fast
+    path('strategy/performance/v2/', strategy_performance_optimized, name='strategy-performance-v2'),
+    path('strategy/performance/lite/', strategy_performance_lite, name='strategy-performance-lite'),
     path('strategy/performance/clear-cache/', clear_performance_cache, name='clear-performance-cache'),
 
-    # Auto-Optimization & Learning endpoints
     path('learning/history/', optimization_history, name='optimization-history'),
     path('learning/configs/', config_history, name='config-history'),
     path('learning/configs/active/', active_configs, name='active-configs'),
@@ -200,7 +189,6 @@ urlpatterns = [
     path('learning/metrics/', learning_metrics, name='learning-metrics'),
     path('learning/configs/<int:config_id>/apply/', apply_config, name='apply-config'),
 
-    # Futures Trading endpoints
     path('futures/settings/', futures_settings, name='futures-settings'),
     path('futures/toggle/', toggle_futures_trading, name='futures-toggle'),
     path('futures/trades/', futures_trades_list, name='futures-trades'),
@@ -213,7 +201,6 @@ urlpatterns = [
     path('futures/report/', futures_report, name='futures-report'),
     path('futures/export/', futures_export, name='futures-export'),
 
-    # Day-Trade (15m Market Structure) endpoints
     path('daytrade/signals/', daytrade_signals_list, name='daytrade-signals'),
     path('daytrade/trades/', daytrade_trades_list, name='daytrade-trades'),
     path('daytrade/positions/', daytrade_open_positions, name='daytrade-positions'),
@@ -248,6 +235,7 @@ urlpatterns = [
     path('journal/<str:bot>/<str:kind>/<int:pk>/', journal_document, name='journal-document'),
     path('journal/<str:bot>/<str:kind>/<int:pk>/chart/', journal_chart, name='journal-chart'),
     path('journal/<str:bot>/<str:kind>/<int:pk>/note/', journal_note, name='journal-note'),
+    path('strategy-guide/<str:bot>/', strategy_guide, name='strategy-guide'),
     path('stock-fvg/signals/', stock_fvg_signals, name='stock-fvg-signals'),
     path('stock-fvg/scan/', stock_fvg_scan_status, name='stock-fvg-scan-status'),
     path('stock-fvg/scan/run/', stock_fvg_scan_now, name='stock-fvg-scan-now'),
@@ -257,26 +245,21 @@ urlpatterns = [
     path('stock-fvg/<str:variant>/trades/<int:trade_id>/close/', stock_fvg_close_trade,
          name='stock-fvg-close-trade'),
 
-    # Market Data endpoints
     path('market/orderbook/<str:symbol>/', get_order_book, name='orderbook'),
 
-    # Chart Annotations endpoints
     path('chart/annotations/<str:symbol>/', chart_annotations, name='chart-annotations'),
     path('chart/annotations/', chart_annotations, name='chart-annotations-create'),
     path('chart/annotations/<int:annotation_id>/delete/', delete_annotation, name='delete-annotation'),
     path('chart/fib/<str:symbol>/', fibonacci_setup, name='fibonacci-setup'),
 
-    # Push Notifications
     path('push/subscribe/', subscribe_push, name='push-subscribe'),
     path('push/unsubscribe/', unsubscribe_push, name='push-unsubscribe'),
     path('push/status/', push_status, name='push-status'),
     path('public/push/subscribe/', subscribe_push_public, name='push-subscribe-public'),
 
-    # Top-performing symbols (monthly snapshots from Bot Performance / PaperTrade)
     path('top-performers/', top_performers, name='top-performers'),
     path('top-performers/periods/', top_performers_periods, name='top-performers-periods'),
 
-    # Router URLs (includes user-specific paper-trades)
     path('', include(router.urls)),
 ]
 

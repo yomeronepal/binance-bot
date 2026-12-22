@@ -5,7 +5,7 @@ import useThemeStore from '../../store/useThemeStore';
 import {
   LayoutDashboard, Signal, Bot,
   Calendar, BarChart3, Sun, Moon, LogOut, LogIn, Menu,
-  X, ChevronLeft, ChevronRight, ChevronDown, User, FlaskConical, Activity, LineChart
+  X, ChevronLeft, ChevronRight, ChevronDown, User, FlaskConical, Activity, LineChart, BookOpen
 } from 'lucide-react';
 import PushNotificationBanner from '../common/PushNotificationBanner';
 
@@ -44,17 +44,20 @@ const Layout = () => {
         { to: '/daytrade-signals', label: 'Signals', icon: Signal },
         { to: '/daytrade-performance', label: 'Bot Performance', icon: Activity },
         { to: '/daytrade-sessions', label: 'Trading Session', icon: Calendar },
+        { to: '/strategy/daytrade', label: 'Strategy & Config', icon: BookOpen },
       ],
     },
     {
       type: 'group', label: 'Breakout Retest (15m)', items: [
         { to: '/breakout-retest-signals', label: 'Signals', icon: Signal },
         { to: '/breakout-retest-performance', label: 'Bot Performance', icon: Activity },
+        { to: '/strategy/breakout', label: 'Strategy & Config', icon: BookOpen },
       ],
     },
     {
       type: 'group', label: 'Stocks (daily)', items: [
         { to: '/stock-meanrev-performance', label: 'Bot Performance', icon: LineChart },
+        { to: '/strategy/stock-meanrev', label: 'Strategy & Config', icon: BookOpen },
       ],
     },
     {
@@ -63,6 +66,7 @@ const Layout = () => {
         { to: '/stock-fvg-orders', label: 'Orders', icon: Activity },
         { to: '/stock-fvg-performance/A', label: 'Bot A (2.5% / 5%)', icon: LineChart },
         { to: '/stock-fvg-performance/B', label: 'Bot B (ATR / 3R)', icon: LineChart },
+        { to: '/strategy/stock-fvg', label: 'Strategy & Config', icon: BookOpen },
       ],
     },
     { type: 'item', to: '/backtesting', label: 'Backtesting', icon: FlaskConical },
