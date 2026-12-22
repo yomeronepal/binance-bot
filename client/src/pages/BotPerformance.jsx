@@ -80,14 +80,9 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
   const [totalTradesCount, setTotalTradesCount] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
 
-  // Build the export URL with the same filter params the page is using.
-  // Caller picks `format` (csv|json|xlsx). Returns an absolute URL so we can
-  // either window.open() it or assign to <a download> for a clean filename.
   const buildExportUrl = (format) => {
     const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
     const params = new URLSearchParams();
-    // 'fmt' rather than 'format' — DRF reserves '?format=' for content
-    // negotiation and would short-circuit the request before our view runs.
     params.append('fmt', format);
     if (feat.windowFilters) {
       if (activeWindow === 'gw1') params.append('golden_window', 'true');
@@ -112,12 +107,9 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
 
   const handleExport = (format) => {
     setExportOpen(false);
-    // window.open in a new tab triggers the browser's download flow because
-    // the backend sets Content-Disposition: attachment.
     window.open(buildExportUrl(format), '_blank');
   };
 
-  // Close the export menu on outside click.
   useEffect(() => {
     if (!exportOpen) return;
     const handler = (e) => {
@@ -171,17 +163,14 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
       .catch(() => setDtSessions([]));
   }, []);
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
-  const [tradesPerPage] = useState(20); // Show 20 trades per page
-  const [positionsPerPage] = useState(12); // Show 12 positions per page
+  const [tradesPerPage] = useState(20);
+  const [positionsPerPage] = useState(12);
 
-  // Reset pagination when switching tabs
   useEffect(() => {
     setCurrentPage(1);
   }, [activeTab]);
 
-  // Debounce the symbol search and reset to the first page on change
   useEffect(() => {
     const handle = setTimeout(() => {
       setDebouncedSymbol(symbolSearch.trim());
@@ -204,17 +193,13 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
     }
   };
 
-  // Fetch data ...
 
 
-  // Fetch data without authentication - with LIVE prices
-  // Fetch Summary and Open Positions (Fast)
   const fetchPerformanceData = async () => {
     try {
-      if (!summary) setLoading(true); // Initial load
+      if (!summary) setLoading(true);
       const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
-      // Build query params
       const params = new URLSearchParams();
       if (feat.windowFilters) {
         if (activeWindow === 'gw1') params.append('golden_window', 'true');
@@ -274,11 +259,9 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
     }
   };
 
-  // Fetch Trade History (Paginated)
   const fetchTradeHistory = async () => {
     try {
       const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
-      // Construct query params
       const params = new URLSearchParams();
       params.append('page', currentPage);
       if (feat.windowFilters) {
@@ -305,12 +288,10 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
 
       const res = await axios.get(`${baseURL}${source.listUrl}?${params.toString()}`);
 
-      // DRF Pagination returns { count: ..., results: ... }
       if (res.data.results) {
         setRecentTrades(res.data.results);
         setTotalTradesCount(res.data.count);
       } else {
-        // Fallback if pagination disabled (legacy)
         setRecentTrades(res.data.trades || []);
         setTotalTradesCount(res.data.count || 0);
       }
@@ -329,7 +310,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
     fetchTradeHistory();
   }, [activeWindow, direction, minConfidence, weekday, hour, month, year, sessionWindow, execution, debouncedSymbol, currentPage]);
 
-  // Show loading only on initial load (when summary is null)
   if (loading && !summary) {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-gradient-to-br dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center">
@@ -353,7 +333,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
     );
   }
 
-  // Extract bot-wide performance metrics from API
   const botTotalPnl = parseFloat(summary?.bot_total_pnl || summary?.performance?.total_pnl || 0);
   const botWinRate = parseFloat(summary?.bot_win_rate || summary?.performance?.win_rate || 0);
   const botTotalTrades = parseInt(summary?.bot_total_trades || summary?.performance?.total_trades || 0);
@@ -361,7 +340,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
   const botUnrealizedPnl = parseFloat(summary?.bot_unrealized_pnl || summary?.total_unrealized_pnl || 0);
   const avgDuration = parseFloat(summary?.performance?.avg_duration_hours || 0);
 
-  // For backward compatibility
   const performance = summary?.performance || {};
   const realizedPnl = botRealizedPnl;
   const unrealizedPnl = botUnrealizedPnl;
@@ -437,12 +415,10 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
       value: (() => {
         const drawdown = parseFloat(summary?.performance?.max_drawdown || 0);
         const totalPnl = parseFloat(summary?.performance?.total_profit_loss || 0);
-        const initialCapital = 10000; // Default initial capital
+        const initialCapital = 10000;
 
-        // Calculate peak capital (initial + total realized profit at peak)
         const peakCapital = initialCapital + Math.max(0, totalPnl);
 
-        // Calculate drawdown percentage
         const drawdownPct = peakCapital > 0 ? (drawdown / peakCapital * 100) : 0;
 
         return drawdownPct > 0 ? `-${drawdownPct.toFixed(2)}%` : '0.00%';
@@ -454,7 +430,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
     },
   ];
 
-  // Handle pull-to-refresh
   const handleRefresh = async () => {
     await Promise.all([
       fetchPerformanceData(),
@@ -466,7 +441,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
     <PullToRefresh onRefresh={handleRefresh}>
     <div className="min-h-screen bg-gray-50 dark:bg-gradient-to-br dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 px-4 py-4 sm:p-6">
       <div className="max-w-7xl mx-auto">
-        {/* Header */}
         <div className="mb-8">
           <div className="flex items-center gap-3 mb-4">
             <div className="p-3 bg-gradient-to-br from-blue-100 to-purple-100 dark:from-blue-500/20 dark:to-purple-500/20 rounded-lg border border-blue-300 dark:border-blue-500/50">
@@ -503,7 +477,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
             )}
           </div>
 
-          {/* Info Banner */}
           <div className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-500/10 dark:to-purple-500/10 border border-blue-200 dark:border-blue-500/30 rounded-lg p-3 sm:p-4">
             <div className="flex items-start sm:items-center justify-between gap-2">
               <p className="text-blue-600 dark:text-blue-300 text-xs sm:text-sm flex items-center flex-wrap gap-1">
@@ -518,7 +491,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
           </div>
 
 
-          {/* New Trading Sessions & Filter Bar */}
           {feat.filters && (
           <div className="mt-6 mb-6 space-y-4">
             {feat.sessionWindows && (
@@ -549,15 +521,10 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
               </div>
             </div>
             )}
-            {/* BTC / equity / commodity macro filter readout — what the strict
-                trade-time gate will say right now. Drives confidence in the
-                Macro Allowed / Macro Blocked tabs and surfaces regime shifts. */}
             {feat.windowFilters && <MarketRegimePanel />}
 
-            {/* Golden Window Filter */}
             <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2 bg-white dark:bg-gray-800 rounded-xl p-2 shadow-sm border border-gray-100 dark:border-gray-700">
 
-              {/* Session Tabs */}
               {feat.windowFilters && (
               <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto w-full md:w-auto p-1 no-scrollbar">
                 <button
@@ -683,7 +650,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
               )}
 
               <div className="flex items-center gap-2 w-full md:w-auto">
-                {/* Export dropdown — applies the page's current filters */}
                 {feat.export && (
                 <div className="relative w-full md:w-auto" data-export-menu>
                   <button
@@ -728,7 +694,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
                 </div>
                 )}
 
-                {/* Refresh Button */}
                 <button
                   onClick={() => { fetchPerformanceData(); fetchTradeHistory(); }}
                   disabled={loading}
@@ -740,7 +705,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
               </div>
             </div>
 
-            {/* Direction Filter + Top Performer toggle */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 bg-white dark:bg-gray-800 rounded-xl p-2 shadow-sm border border-gray-100 dark:border-gray-700">
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full p-1">
                 {[
@@ -783,7 +747,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
               </div>
             </div>
 
-            {/* Dropdowns Row */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               <select
                 value={minConfidence}
@@ -845,7 +808,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
           )}
         </div>
 
-        {/* Performance Metrics */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 mb-8">
           {stats.map((stat, index) => (
             <div key={index} className="relative overflow-hidden bg-white dark:bg-gray-800/30 backdrop-blur-sm border border-gray-200 dark:border-gray-700 rounded-lg p-3 sm:p-6 hover:border-gray-300 dark:hover:border-gray-600 transition-all group shadow-sm">
@@ -870,7 +832,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
           ))}
         </div>
 
-        {/* Tabs */}
         <div className="mb-6">
           <div className="flex overflow-x-auto no-scrollbar border-b border-gray-200 dark:border-gray-700">
             {[
@@ -895,11 +856,9 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
           </div>
         </div>
 
-        {/* Content */}
         {
           activeTab === 'overview' && (
             <div className="space-y-6">
-              {/* Open Positions Summary */}
               <div>
                 <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Current Open Positions</h2>
                 {openPositions.length > 0 ? (
@@ -921,7 +880,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
                 )}
               </div>
 
-              {/* Recent Closed Trades */}
               <div>
                 <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Recent Closed Trades</h2>
                 {recentTrades.length > 0 ? (
@@ -960,7 +918,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
                       ))}
                   </div>
 
-                  {/* Pagination Controls for Open Positions */}
                   {openPositions.length > positionsPerPage && (
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-3 sm:px-4 py-2 sm:py-3 bg-white dark:bg-gray-800/30 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm">
                       <div className="text-xs sm:text-sm text-gray-600 dark:text-gray-400">
@@ -1031,7 +988,6 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
                     />
                   </div>
 
-                  {/* Pagination Controls */}
                   {totalTradesCount > tradesPerPage && (
                     <div className="flex items-center justify-between px-4 py-3 bg-white dark:bg-gray-800/30 border border-gray-200 dark:border-gray-700 rounded-lg shadow-sm">
                       <div className="text-sm text-gray-600 dark:text-gray-400">
@@ -1149,9 +1105,64 @@ const DualTime = ({ value, align = 'left' }) => {
   );
 };
 
+/**
+ * P/L in USDT if the position closes at a price level, before fees.
+ * @param {object} position Open position with entry, quantity, direction.
+ * @param {number|string} level Exit price.
+ * @returns {number|null} Amount, or null when it cannot be computed.
+ */
+const levelPnl = (position, level) => {
+  const qty = parseFloat(position.quantity);
+  const entry = parseFloat(position.entry_price);
+  const exit = parseFloat(level);
+  if (!qty || !entry || !exit) return null;
+  const side = position.direction === 'SHORT' ? -1 : 1;
+  return side * (exit - entry) * qty;
+};
+
+/**
+ * Signed dollar text such as "+$100.00" or "-$50.00".
+ * @param {number} amount Amount in USDT.
+ * @returns {string} Formatted amount.
+ */
+const signedUsd = (amount) => `${amount >= 0 ? '+' : '-'}$${Math.abs(amount).toFixed(2)}`;
+
+/**
+ * Unrealized P/L percent on margin, from whichever field the bot sends.
+ * @param {object} position Open position.
+ * @returns {number} Percent.
+ */
+const pnlPercent = (position) => parseFloat(
+  position.unrealized_pnl_pct ?? position.profit_loss_percentage ?? 0,
+);
+
+/**
+ * Price level with the P/L the position would make there.
+ * @param {object} props
+ * @param {string} props.label Level name.
+ * @param {object} props.position Open position.
+ * @param {number|string} props.level Exit price.
+ * @param {string} props.tone Tailwind text colour classes.
+ * @returns {JSX.Element}
+ */
+const LevelCell = ({ label, position, level, tone }) => {
+  const amount = levelPnl(position, level);
+  return (
+    <div>
+      <span className="text-gray-500 dark:text-gray-500">{label}</span>
+      <div className={`${tone} font-mono text-xs`}>
+        {formatPrice(level)}
+        {amount != null && (
+          <span className="ml-1 text-[10px] font-semibold">{signedUsd(amount)}</span>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const PositionCard = ({ position, isSuperUser, onClose, onOpen }) => {
   const pnl = parseFloat(position.unrealized_pnl || 0);
-  const pnlPct = parseFloat(position.unrealized_pnl_pct || 0);
+  const pnlPct = pnlPercent(position);
   const priceChangePct = parseFloat(position.price_change_pct || 0);
   const hasLivePrice = position.has_real_time_price;
 
@@ -1214,16 +1225,12 @@ const PositionCard = ({ position, isSuperUser, onClose, onOpen }) => {
             </div>
           )}
           {position.take_profit != null && (
-            <div>
-              <span className="text-gray-500 dark:text-gray-500">TP</span>
-              <div className="text-green-600 dark:text-green-400 font-mono text-xs">{formatPrice(position.take_profit)}</div>
-            </div>
+            <LevelCell label="TP" position={position} level={position.take_profit}
+              tone="text-green-600 dark:text-green-400" />
           )}
           {position.stop_loss != null && (
-            <div>
-              <span className="text-gray-500 dark:text-gray-500">SL</span>
-              <div className="text-red-600 dark:text-red-400 font-mono text-xs">{formatPrice(position.stop_loss)}</div>
-            </div>
+            <LevelCell label="SL" position={position} level={position.stop_loss}
+              tone="text-red-600 dark:text-red-400" />
           )}
           <div>
             <span className="text-gray-500 dark:text-gray-500">Size</span>

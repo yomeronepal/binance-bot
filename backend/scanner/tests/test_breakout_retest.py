@@ -277,3 +277,23 @@ def test_disabled_config_does_nothing(db):
     """The scan is a no-op while the switch is off."""
     assert scanner.run_scan() == {'skipped': 'disabled'}
     assert BreakoutRetestPaperTrade.objects.count() == 0
+
+
+def test_open_positions_card_fields(monkeypatch):
+    """Open positions carry futures tag, move and P/L percent."""
+    from signals.views import breakout_retest as views
+    monkeypatch.setattr(
+        views, '_live_prices', lambda symbols: {'BTCUSDT': Decimal('44784.2')},
+    )
+    position = {
+        'id': 1, 'symbol': 'BTCUSDT', 'direction': 'SHORT',
+        'entry_price': '45537.59', 'quantity': '0.0366',
+        'position_size': '166.67',
+    }
+    positions, total = views._attach_live_pnl([position])
+    out = positions[0]
+    assert out['market_type'] == 'FUTURES'
+    assert round(float(total), 2) == 27.57
+    assert round(out['unrealized_pnl_pct'], 1) == 16.5
+    assert out['profit_loss_percentage'] == out['unrealized_pnl_pct']
+    assert round(out['price_change_pct'], 2) == -1.65
