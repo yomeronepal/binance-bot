@@ -7,10 +7,8 @@ import ProtectedRoute from './ProtectedRoute';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuthStore } from '../store/useAuthStore';
 
-// Layout (kept eager - part of the app shell)
 import Layout from '../components/layout/Layout';
 
-// Pages (lazy-loaded so each route ships in its own chunk)
 const LandingPage = lazy(() => import('../pages/LandingPage'));
 const Login = lazy(() => import('../pages/auth/Login'));
 const Register = lazy(() => import('../pages/auth/Register'));
@@ -33,6 +31,7 @@ const StockFvgBotPerformance = lazy(() => import('../pages/StockFvgBotPerformanc
 const StockFvgOrders = lazy(() => import('../pages/StockFvgOrders'));
 const StockFvgSignals = lazy(() => import('../pages/StockFvgSignals'));
 const TradeJournal = lazy(() => import('../pages/TradeJournal'));
+const StrategyGuide = lazy(() => import('../pages/StrategyGuide'));
 const DayTradeSignals = lazy(() => import('../pages/DayTradeSignals'));
 const DayTradeSessions = lazy(() => import('../pages/DayTradeSessions'));
 const FuturesPerformance = lazy(() => import('../pages/FuturesPerformance'));
@@ -56,14 +55,11 @@ const AppRouter = () => {
     <BrowserRouter>
       <Suspense fallback={<RouteFallback />}>
       <Routes>
-        {/* Root - Landing page or Dashboard for authenticated users */}
         <Route path="/" element={<RootRedirect />} />
 
-        {/* Public routes */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
 
-        {/* Public Routes with Layout */}
         <Route element={<Layout />}>
           <Route path="bot-performance" element={
             <ErrorBoundary>
@@ -115,6 +111,11 @@ const AppRouter = () => {
               <StockFvgBotPerformance />
             </ErrorBoundary>
           } />
+          <Route path="strategy/:bot" element={
+            <ErrorBoundary>
+              <StrategyGuide />
+            </ErrorBoundary>
+          } />
           <Route path="journal/:bot/:kind/:id" element={
             <ErrorBoundary>
               <TradeJournal />
@@ -132,7 +133,6 @@ const AppRouter = () => {
           } />
         </Route>
 
-        {/* Protected routes with Layout */}
         <Route
           element={
             <ProtectedRoute>
@@ -188,7 +188,6 @@ const AppRouter = () => {
           } />
         </Route>
 
-        {/* Catch all - redirect to root */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
