@@ -106,7 +106,7 @@ def _risk_items(cfg, db):
     return [
         f'${notional:,.0f} position per trade (${float(db.margin_per_trade):,.0f} margin x {db.leverage}x), about ${risk:,.0f} lost at the stop',
         f'At most {db.max_open_same_direction or "unlimited"} open trades in one direction',
-        f'One signal per coin every {db.signal_cooldown_minutes} minutes',
+        f'No new signal on a coin for {db.signal_cooldown_minutes} minutes after its last trade closes',
         f'New trades pause {db.pause_hours}h after {db.pause_after_losses} losses in a row' if db.pause_after_losses else '',
         'Paper trading only',
     ]

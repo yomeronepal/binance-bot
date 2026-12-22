@@ -40,6 +40,7 @@ def test_stock_fvg_has_both_variants():
     rows = {r['key']: r['values'] for g in data['config']['groups'] for r in g['rows']}
     assert rows['rr'] == ['2R', '3R']
     assert rows['entry_level'] == ['BOTTOM', 'MID']
+    assert rows['tickers'] == ['All stock perps', 'All stock perps']
     plans = data['sections'][1]['items']
     assert plans[0].startswith('Bot A: buy limit at the gap bottom')
 

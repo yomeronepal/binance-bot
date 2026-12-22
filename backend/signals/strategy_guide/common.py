@@ -78,6 +78,12 @@ def joined(value):
     return ', '.join(value) if value else 'Default list'
 
 
+@formatter('perps')
+def perps(value):
+    """Ticker list, or 'All stock perps' when empty."""
+    return ', '.join(value) if value else 'All stock perps'
+
+
 @formatter('plain')
 def plain(value):
     """Value as short text."""
