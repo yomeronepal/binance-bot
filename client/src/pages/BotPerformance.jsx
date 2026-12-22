@@ -1287,7 +1287,9 @@ const TradeHistoryTable = ({ trades, onReplay, onJournal }) => {
             const pnlPct = parseFloat(trade.profit_loss_percentage || 0);
 
             return (
-              <tr key={trade.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/30">
+              <tr key={trade.id} onClick={onJournal ? () => onJournal(trade.id) : undefined}
+                title={onJournal ? 'Open trade journal' : undefined}
+                className={`hover:bg-gray-50 dark:hover:bg-gray-800/30 ${onJournal ? 'cursor-pointer' : ''}`}>
                 <td className="px-2 sm:px-4 py-2 sm:py-3">
                   <div className="flex flex-col sm:flex-row sm:items-center gap-1">
                     <span className="text-gray-900 dark:text-white font-medium text-xs sm:text-sm">{trade.symbol}</span>
@@ -1350,12 +1352,14 @@ const TradeHistoryTable = ({ trades, onReplay, onJournal }) => {
                   <DualTime value={trade.entry_time} />
                 </td>
                 <td className="px-2 sm:px-4 py-2 sm:py-3">
-                  <button onClick={() => onReplay?.(trade.id)} title="Replay trade"
-                    className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
-                    <CirclePlay className="w-4 h-4 text-blue-500" />
-                  </button>
+                  {onReplay && (
+                    <button onClick={(e) => { e.stopPropagation(); onReplay(trade.id); }} title="Replay trade"
+                      className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
+                      <CirclePlay className="w-4 h-4 text-blue-500" />
+                    </button>
+                  )}
                   {onJournal && (
-                    <button onClick={() => onJournal(trade.id)} title="Open trade journal"
+                    <button onClick={(e) => { e.stopPropagation(); onJournal(trade.id); }} title="Open trade journal"
                       className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
                       <BookOpen className="w-4 h-4 text-indigo-500" />
                     </button>
