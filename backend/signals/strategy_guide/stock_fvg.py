@@ -98,7 +98,7 @@ def _config_groups(configs):
     """
     return [
         c.group('Setup', configs, [
-            ('enabled', 'Enabled', 'bool'), ('tickers', 'Stocks', 'list'),
+            ('enabled', 'Enabled', 'bool'), ('tickers', 'Stocks', 'perps'),
             ('min_gap_atr', 'Min gap (ATR)'), ('trend_sma_days', 'Trend SMA (days)'),
             ('market_filter', 'SPY market filter', 'bool'),
         ]),
