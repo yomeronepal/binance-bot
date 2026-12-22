@@ -87,6 +87,20 @@ def _unrealized(position, price):
     return side * (price - entry) * Decimal(str(position['quantity']))
 
 
+def _price_change_pct(position, price):
+    """Percent move of the price since entry.
+
+    Args:
+        position: Serialized open trade.
+        price: Current price (Decimal).
+
+    Returns:
+        Percent change as float, 0 when entry is missing.
+    """
+    entry = Decimal(str(position['entry_price'] or 0))
+    return float((price - entry) / entry * 100) if entry else 0.0
+
+
 def _attach_live_pnl(positions):
     """Annotate open positions with price and unrealized P/L.
 
@@ -99,17 +113,20 @@ def _attach_live_pnl(positions):
     prices = _live_prices([p['symbol'] for p in positions])
     total = Decimal('0')
     for p in positions:
+        p.update({'trade_id': p['id'], 'market_type': 'FUTURES'})
         price = prices.get(p['symbol'])
         if price is None:
             continue
         unrealized = _unrealized(p, price)
         margin = Decimal(str(p['position_size'] or 0))
+        pct = float(unrealized / margin * 100) if margin else 0
         p.update({
             'current_price': float(price),
+            'price_change_pct': _price_change_pct(p, price),
             'unrealized_pnl': float(unrealized),
+            'unrealized_pnl_pct': pct,
             'profit_loss': float(unrealized),
-            'profit_loss_percentage': float(unrealized / margin * 100) if margin else 0,
-            'trade_id': p['id'],
+            'profit_loss_percentage': pct,
             'current_value': float(margin + unrealized),
             'has_real_time_price': True,
         })
