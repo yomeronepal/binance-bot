@@ -9,6 +9,7 @@ const BREAKOUT_RETEST_SOURCE = {
   closeUrl: (id) => `/breakout-retest/trades/${id}/close/`,
   storagePrefix: 'breakout_retest_perf_',
   journalBot: 'breakout',
+  backtestBot: 'breakout',
   features: { filters: true, windowFilters: false, sessionWindows: false, export: false, report: false, graphs: false, replay: false },
 };
 

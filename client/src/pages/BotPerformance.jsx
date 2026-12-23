@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bot, TrendingUp, TrendingDown, Target, BarChart3, Clock, DollarSign, Percent, Activity, X, Calendar, Zap, RefreshCw, FileBarChart, LineChart, CirclePlay, Download, ChevronDown, FileText, FileSpreadsheet, FileJson, Shield, ShieldOff, Search, BookOpen } from 'lucide-react';
+import { Bot, TrendingUp, TrendingDown, Target, BarChart3, Clock, DollarSign, Percent, Activity, X, Calendar, Zap, RefreshCw, FileBarChart, LineChart, CirclePlay, Download, ChevronDown, FileText, FileSpreadsheet, FileJson, Shield, ShieldOff, Search, BookOpen, FlaskConical } from 'lucide-react';
 import TradeReport from '../components/common/TradeReport';
 import TradeCharts from '../components/common/TradeCharts';
+import BacktestReport from '../components/common/BacktestReport';
 import MarketRegimePanel from '../components/common/MarketRegimePanel';
 import AssetClassBadge from '../components/common/AssetClassBadge';
 import { lazy, Suspense } from 'react';
@@ -840,6 +841,7 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
               { key: 'history', label: 'History' },
               ...(feat.report ? [{ key: 'report', label: 'Report', icon: FileBarChart }] : []),
               ...(feat.graphs ? [{ key: 'graphs', label: 'Graphs', icon: LineChart }] : []),
+              ...(source.backtestBot ? [{ key: 'backtest', label: 'Backtest', icon: FlaskConical }] : []),
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -1026,6 +1028,10 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
             </div>
           )
         }
+
+        {activeTab === 'backtest' && source.backtestBot && (
+          <BacktestReport bot={source.backtestBot} />
+        )}
 
         {activeTab === 'report' && (
           <TradeReport

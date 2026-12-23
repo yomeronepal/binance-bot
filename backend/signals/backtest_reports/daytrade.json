@@ -1,0 +1,410 @@
+{
+ "bot": "daytrade",
+ "title": "Day Trading Bot",
+ "period": {
+  "start": "2023-10",
+  "end": "2026-11"
+ },
+ "assumptions": [
+  "Replay of the live engine on 15m bars for the 10 live coins",
+  "$1,000 position per trade ($100 margin x 10x), stop 2.5%, target 6%",
+  "60-minute cooldown, max 6 per direction, 48h pause after 8 losses",
+  "Fees and slippage included"
+ ],
+ "summary": {
+  "trades": 2863,
+  "win_rate": 34.4,
+  "total_pnl": 7804.67,
+  "avg_pnl": 2.73,
+  "max_drawdown": 1290.71,
+  "months_up": 22,
+  "months": 38,
+  "trades_per_week": 17.3,
+  "best_month": {
+   "month": "2026-06",
+   "pnl": 1374.89
+  },
+  "worst_month": {
+   "month": "2026-10",
+   "pnl": -588.06
+  }
+ },
+ "years": [
+  {
+   "year": "2023",
+   "trades": 281,
+   "win_rate": 35.9,
+   "pnl": 1135.69,
+   "months_up": 2,
+   "months": 3
+  },
+  {
+   "year": "2024",
+   "trades": 985,
+   "win_rate": 33.7,
+   "pnl": 2154.33,
+   "months_up": 8,
+   "months": 12
+  },
+  {
+   "year": "2025",
+   "trades": 875,
+   "win_rate": 34.2,
+   "pnl": 2239.87,
+   "months_up": 6,
+   "months": 12
+  },
+  {
+   "year": "2026",
+   "trades": 722,
+   "win_rate": 35.0,
+   "pnl": 2274.8,
+   "months_up": 6,
+   "months": 11
+  }
+ ],
+ "months": [
+  {
+   "month": "2023-10",
+   "trades": 96,
+   "wins": 40,
+   "win_rate": 41.7,
+   "pnl": 845.35,
+   "cum_pnl": 845.35,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2023-11",
+   "trades": 76,
+   "wins": 18,
+   "win_rate": 23.7,
+   "pnl": -481.56,
+   "cum_pnl": 363.79,
+   "drawdown": 481.56
+  },
+  {
+   "month": "2023-12",
+   "trades": 109,
+   "wins": 43,
+   "win_rate": 39.4,
+   "pnl": 771.9,
+   "cum_pnl": 1135.7,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2024-01",
+   "trades": 104,
+   "wins": 38,
+   "win_rate": 36.5,
+   "pnl": 481.84,
+   "cum_pnl": 1617.54,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2024-02",
+   "trades": 69,
+   "wins": 22,
+   "win_rate": 31.9,
+   "pnl": 34.63,
+   "cum_pnl": 1652.17,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2024-03",
+   "trades": 104,
+   "wins": 32,
+   "win_rate": 30.8,
+   "pnl": -21.01,
+   "cum_pnl": 1631.16,
+   "drawdown": 21.01
+  },
+  {
+   "month": "2024-04",
+   "trades": 80,
+   "wins": 30,
+   "win_rate": 37.5,
+   "pnl": 437.17,
+   "cum_pnl": 2068.33,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2024-05",
+   "trades": 70,
+   "wins": 17,
+   "win_rate": 24.3,
+   "pnl": -410.2,
+   "cum_pnl": 1658.13,
+   "drawdown": 410.2
+  },
+  {
+   "month": "2024-06",
+   "trades": 77,
+   "wins": 29,
+   "win_rate": 37.7,
+   "pnl": 415.55,
+   "cum_pnl": 2073.68,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2024-07",
+   "trades": 77,
+   "wins": 24,
+   "win_rate": 31.2,
+   "pnl": 6.36,
+   "cum_pnl": 2080.04,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2024-08",
+   "trades": 72,
+   "wins": 28,
+   "win_rate": 38.9,
+   "pnl": 482.48,
+   "cum_pnl": 2562.52,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2024-09",
+   "trades": 74,
+   "wins": 23,
+   "win_rate": 31.1,
+   "pnl": -7.12,
+   "cum_pnl": 2555.4,
+   "drawdown": 7.12
+  },
+  {
+   "month": "2024-10",
+   "trades": 74,
+   "wins": 20,
+   "win_rate": 27.0,
+   "pnl": -265.61,
+   "cum_pnl": 2289.79,
+   "drawdown": 272.73
+  },
+  {
+   "month": "2024-11",
+   "trades": 99,
+   "wins": 38,
+   "win_rate": 38.4,
+   "pnl": 615.3,
+   "cum_pnl": 2905.09,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2024-12",
+   "trades": 85,
+   "wins": 31,
+   "win_rate": 36.5,
+   "pnl": 384.94,
+   "cum_pnl": 3290.03,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2025-01",
+   "trades": 62,
+   "wins": 15,
+   "win_rate": 24.2,
+   "pnl": -367.86,
+   "cum_pnl": 2922.17,
+   "drawdown": 367.86
+  },
+  {
+   "month": "2025-02",
+   "trades": 72,
+   "wins": 34,
+   "win_rate": 47.2,
+   "pnl": 988.45,
+   "cum_pnl": 3910.62,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2025-03",
+   "trades": 66,
+   "wins": 26,
+   "win_rate": 39.4,
+   "pnl": 472.24,
+   "cum_pnl": 4382.86,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2025-04",
+   "trades": 65,
+   "wins": 20,
+   "win_rate": 30.8,
+   "pnl": -17.96,
+   "cum_pnl": 4364.9,
+   "drawdown": 17.96
+  },
+  {
+   "month": "2025-05",
+   "trades": 71,
+   "wins": 20,
+   "win_rate": 28.2,
+   "pnl": -188.98,
+   "cum_pnl": 4175.92,
+   "drawdown": 206.94
+  },
+  {
+   "month": "2025-06",
+   "trades": 75,
+   "wins": 26,
+   "win_rate": 34.7,
+   "pnl": 224.7,
+   "cum_pnl": 4400.61,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2025-07",
+   "trades": 104,
+   "wins": 44,
+   "win_rate": 42.3,
+   "pnl": 993.06,
+   "cum_pnl": 5393.67,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2025-08",
+   "trades": 73,
+   "wins": 19,
+   "win_rate": 26.0,
+   "pnl": -327.4,
+   "cum_pnl": 5066.27,
+   "drawdown": 327.4
+  },
+  {
+   "month": "2025-09",
+   "trades": 67,
+   "wins": 26,
+   "win_rate": 38.8,
+   "pnl": 427.62,
+   "cum_pnl": 5493.89,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2025-10",
+   "trades": 82,
+   "wins": 22,
+   "win_rate": 26.8,
+   "pnl": -304.23,
+   "cum_pnl": 5189.65,
+   "drawdown": 304.23
+  },
+  {
+   "month": "2025-11",
+   "trades": 88,
+   "wins": 38,
+   "win_rate": 43.2,
+   "pnl": 903.62,
+   "cum_pnl": 6093.27,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2025-12",
+   "trades": 50,
+   "wins": 9,
+   "win_rate": 18.0,
+   "pnl": -563.39,
+   "cum_pnl": 5529.88,
+   "drawdown": 563.39
+  },
+  {
+   "month": "2026-01",
+   "trades": 65,
+   "wins": 25,
+   "win_rate": 38.5,
+   "pnl": 390.09,
+   "cum_pnl": 5919.98,
+   "drawdown": 173.3
+  },
+  {
+   "month": "2026-02",
+   "trades": 75,
+   "wins": 33,
+   "win_rate": 44.0,
+   "pnl": 819.86,
+   "cum_pnl": 6739.83,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2026-03",
+   "trades": 52,
+   "wins": 12,
+   "win_rate": 23.1,
+   "pnl": -359.89,
+   "cum_pnl": 6379.94,
+   "drawdown": 359.89
+  },
+  {
+   "month": "2026-04",
+   "trades": 54,
+   "wins": 11,
+   "win_rate": 20.4,
+   "pnl": -500.69,
+   "cum_pnl": 5879.25,
+   "drawdown": 860.58
+  },
+  {
+   "month": "2026-05",
+   "trades": 69,
+   "wins": 28,
+   "win_rate": 40.6,
+   "pnl": 518.94,
+   "cum_pnl": 6398.18,
+   "drawdown": 341.65
+  },
+  {
+   "month": "2026-06",
+   "trades": 70,
+   "wins": 38,
+   "win_rate": 54.3,
+   "pnl": 1374.89,
+   "cum_pnl": 7773.07,
+   "drawdown": 0.0
+  },
+  {
+   "month": "2026-07",
+   "trades": 42,
+   "wins": 7,
+   "win_rate": 16.7,
+   "pnl": -531.09,
+   "cum_pnl": 7241.98,
+   "drawdown": 531.09
+  },
+  {
+   "month": "2026-08",
+   "trades": 89,
+   "wins": 31,
+   "win_rate": 34.8,
+   "pnl": 257.36,
+   "cum_pnl": 7499.34,
+   "drawdown": 273.73
+  },
+  {
+   "month": "2026-09",
+   "trades": 67,
+   "wins": 20,
+   "win_rate": 29.9,
+   "pnl": -74.46,
+   "cum_pnl": 7424.88,
+   "drawdown": 348.2
+  },
+  {
+   "month": "2026-10",
+   "trades": 60,
+   "wins": 12,
+   "win_rate": 20.0,
+   "pnl": -588.06,
+   "cum_pnl": 6836.82,
+   "drawdown": 936.25
+  },
+  {
+   "month": "2026-11",
+   "trades": 79,
+   "wins": 36,
+   "win_rate": 45.6,
+   "pnl": 967.85,
+   "cum_pnl": 7804.67,
+   "drawdown": 0.0
+  }
+ ]
+}

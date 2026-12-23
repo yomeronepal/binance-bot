@@ -15,6 +15,7 @@ const sourceFor = (variant) => ({
   closeUrl: (id) => `/stock-fvg/${variant}/trades/${id}/close/`,
   storagePrefix: `stock_fvg_${variant}_perf_`,
   journalBot: 'stockfvg',
+  backtestBot: `stock-fvg-${variant}`,
   features: { filters: true, windowFilters: false, sessionWindows: false, export: false, report: false, graphs: false, replay: false },
 });
 
