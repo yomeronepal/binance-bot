@@ -14,14 +14,17 @@ from asgiref.sync import sync_to_async
 from celery import shared_task
 from django.conf import settings
 from django.core.cache import cache
+from django.utils import timezone
 
 from scanner.indicators.indicator_utils import klines_to_dataframe
 from scanner.services.binance_futures_client import BinanceFuturesClient
+from scanner.strategies.daytrade_overlays import overlay_meta
 from scanner.strategies.daytrade_signal_engine import (
     DayTradeSignalEngine,
     DayTradeSignalConfig,
     btc_above_sma,
 )
+from scanner.tasks.daytrade_scan_health import record_scan_run
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +38,10 @@ SCAN_LOCK_TTL = 290
 KLINES_1H_TTL = 300
 ENTRY_KLINES_LIMIT = 150
 BATCH_SIZE = 10
+BTC_DAILY_LIMIT = 500
+BTC_DAILY_TTL = 3600
+FUNDING_LIMIT = 20
+FUNDING_TTL = 900
 
 
 def _screen_thresholds():
@@ -322,6 +329,69 @@ async def _long_market_ok(client, cfg):
     return btc_above_sma(_drop_forming_candle(klines_to_dataframe(klines)), days)
 
 
+async def _cached_fetch(key, ttl, fetch):
+    """Return a cached value, or fetch and cache it.
+
+    Args:
+        key: Cache key.
+        ttl: Seconds to keep a fetched value.
+        fetch: Zero-argument coroutine function producing the value.
+
+    Returns:
+        The cached or fetched value, or None when the fetch fails.
+    """
+    value = cache.get(key)
+    if value is not None:
+        return value
+    try:
+        value = await fetch()
+    except Exception as exc:
+        logger.warning("DayTrade overlay fetch failed for %s: %s", key, exc)
+        return None
+    cache.set(key, value, timeout=ttl)
+    return value
+
+
+async def _btc_daily_closes(client):
+    """Closed BTC daily closes for the volatility overlay, oldest first."""
+    async def fetch():
+        klines = await client.get_klines('BTCUSDT', interval='1d', limit=BTC_DAILY_LIMIT)
+        return [float(k[4]) for k in klines[:-1]]
+    return await _cached_fetch('daytrade_btc_daily_closes', BTC_DAILY_TTL, fetch) or []
+
+
+async def _funding_events(client, symbols):
+    """Recent settled funding events per symbol (cached briefly)."""
+    out = {}
+    for symbol in symbols:
+        async def fetch(symbol=symbol):
+            return await client.get_funding_history(symbol, limit=FUNDING_LIMIT)
+        out[symbol] = await _cached_fetch(f'daytrade_funding_{symbol}', FUNDING_TTL, fetch) or []
+    return out
+
+
+async def _overlay_hook(client, symbols, cfg):
+    """Build the engine hook that tags new signals with the overlays.
+
+    Args:
+        client: Open BinanceFuturesClient.
+        symbols: Symbols scanned this run.
+        cfg: DayTradeSignalConfig (funding_filter_enabled).
+
+    Returns:
+        Callable (symbol, direction) -> meta dict.
+    """
+    btc_closes = await _btc_daily_closes(client)
+    funding = await _funding_events(client, symbols)
+    now = timezone.now()
+
+    def annotate(symbol, direction):
+        """Overlay meta for one new signal."""
+        return overlay_meta(direction, funding.get(symbol), btc_closes, now,
+                            enforce_funding=cfg.funding_filter_enabled)
+    return annotate
+
+
 async def _scan_daytrade_async():
     """Resolve the universe, fetch candles, and run the engine per symbol."""
     from signals.models.daytrade import DayTradeStrategyConfig
@@ -341,6 +411,7 @@ async def _scan_daytrade_async():
         counts['symbols'] = len(symbols)
         engine.long_market_ok = await _long_market_ok(client, cfg)
         counts['long_market_ok'] = engine.long_market_ok
+        engine.annotate = await _overlay_hook(client, symbols, cfg)
 
         klines_1h = await _fetch_1h_cached(client, symbols, trend_limit)
         klines_15m = await client.batch_get_klines(
@@ -380,6 +451,8 @@ def scan_daytrade(self):
         logger.info("DayTrade scan already running, skipping this tick")
         return {'skipped': True}
     try:
-        return asyncio.run(_scan_daytrade_async())
+        result = asyncio.run(_scan_daytrade_async())
+        record_scan_run(timezone.now())
+        return result
     finally:
         cache.delete(SCAN_LOCK_KEY)

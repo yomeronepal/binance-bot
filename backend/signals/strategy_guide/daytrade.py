@@ -48,7 +48,24 @@ def _filter_items(cfg):
     return [
         f'15m ATR at least the {c.num(cfg.regime_atr_percentile_min)}th percentile of the last {cfg.regime_atr_percentile_period} bars (skips dead markets)' if regime else '',
         f'15m ATR at most {c.num(cfg.max_entry_atr_pct)}% of price (skips wild candles)' if cfg.max_entry_atr_pct > 0 else '',
+        _funding_item(cfg),
+        'Each signal records a BTC volatility size (0.5x to 1.5x); real size is unchanged',
     ]
+
+
+def _funding_item(cfg):
+    """Funding crowding rule bullet, enforced or tag-only.
+
+    Args:
+        cfg: Engine config.
+
+    Returns:
+        String.
+    """
+    rule = 'shorts when 3-day funding is below 0, longs when it is above 0.01% per 8h'
+    if cfg.funding_filter_enabled:
+        return f'Funding filter on: skips {rule}'
+    return f'Funding filter tag only: records whether it would skip {rule}'
 
 
 def _entry_items(cfg):
@@ -87,6 +104,7 @@ def _exit_items(cfg):
         f'Stop loss: fixed {c.num(cfg.sl_percentage)}% from entry',
         f'Take profit: fixed {c.num(cfg.tp_percentage)}% from entry, whole position (about {rr:.1f}R)',
         'No breakeven move or trailing stop',
+        'Paper targets are booked at the maker fee (limit-order target)' if cfg.tp_maker_fee else '',
         f'Unused signals expire after {cfg.signal_expiry_hours}h',
     ]
 
@@ -156,6 +174,7 @@ def _config_groups(db):
             ('max_entry_atr_pct', 'Max ATR % of price', 'pct'),
             ('regime_filter_enabled', 'Regime filter', 'bool'),
             ('regime_atr_percentile_min', 'Min ATR percentile'),
+            ('funding_filter_enabled', 'Funding filter enforced', 'bool'),
         ]),
         c.group('Score weights', objs, [
             ('weight_trend', 'Trend'), ('weight_structure', 'Structure'), ('weight_pullback', 'Pullback'),
@@ -166,6 +185,7 @@ def _config_groups(db):
             ('margin_per_trade', 'Margin per trade', 'usd'), ('leverage', 'Leverage', 'x'),
             ('max_open_same_direction', 'Max open per direction'),
             ('pause_after_losses', 'Pause after losses'), ('pause_hours', 'Pause length', 'plain', 'h'),
+            ('tp_maker_fee', 'Maker fee on targets', 'bool'),
         ]),
     ]
 

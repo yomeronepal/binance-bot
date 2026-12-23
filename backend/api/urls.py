@@ -125,6 +125,7 @@ from signals.views.daytrade import (
     daytrade_sessions_list,
     daytrade_report,
 )
+from signals.views.daytrade_health import daytrade_scan_health
 
 app_name = 'api'
 
@@ -208,6 +209,7 @@ urlpatterns = [
     path('daytrade/summary/', daytrade_summary, name='daytrade-summary'),
     path('daytrade/sessions/', daytrade_sessions_list, name='daytrade-sessions'),
     path('daytrade/report/', daytrade_report, name='daytrade-report'),
+    path('daytrade/scan-health/', daytrade_scan_health, name='daytrade-scan-health'),
     path('daytrade/trades/<int:trade_id>/close/', daytrade_close_trade, name='daytrade-close-trade'),
 
     path('swing/signals/', swing_signals_list, name='swing-signals'),

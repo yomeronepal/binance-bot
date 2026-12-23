@@ -151,6 +151,19 @@ class BinanceFuturesClient:
 
         return await self._request('GET', '/fapi/v1/klines', params)
 
+    async def get_funding_history(self, symbol: str, limit: int = 20) -> List[Dict]:
+        """Get the most recent settled funding rates of a perpetual.
+
+        Args:
+            symbol: Futures symbol.
+            limit: Number of funding events, newest last.
+
+        Returns:
+            List of dicts with fundingTime (ms) and fundingRate.
+        """
+        params = {'symbol': symbol, 'limit': limit}
+        return await self._request('GET', '/fapi/v1/fundingRate', params)
+
     async def get_24h_ticker(self, symbol: str) -> Dict:
         """Get 24-hour futures price change statistics."""
         params = {'symbol': symbol}
