@@ -105,6 +105,8 @@ class DayTradeSignalConfig:
     allowed_direction: str = 'BOTH'
     long_btc_sma_days: int = 0
     max_entry_atr_pct: float = 0.0
+    funding_filter_enabled: bool = False
+    tp_maker_fee: bool = False
 
     def direction_allowed(self, direction: str) -> bool:
         """True if ``direction`` ('LONG'/'SHORT') may be signalled.
@@ -211,6 +213,8 @@ class DayTradeSignalConfig:
             allowed_direction=getattr(db_config, 'allowed_direction', 'BOTH') or 'BOTH',
             long_btc_sma_days=getattr(db_config, 'long_btc_sma_days', 0) or 0,
             max_entry_atr_pct=float(getattr(db_config, 'max_entry_atr_pct', 0) or 0),
+            funding_filter_enabled=bool(getattr(db_config, 'funding_filter_enabled', False)),
+            tp_maker_fee=bool(getattr(db_config, 'tp_maker_fee', False)),
         )
 
 
@@ -402,6 +406,7 @@ class DayTradeSignalEngine:
     def __init__(self, config: Optional[DayTradeSignalConfig] = None):
         self.config = config or DayTradeSignalConfig()
         self.long_market_ok: Optional[bool] = None
+        self.annotate = None
 
     def long_gate_open(self) -> bool:
         """True when longs may be signalled under the BTC market gate.
@@ -701,8 +706,31 @@ class DayTradeSignalEngine:
             return None
         return self._persist(result)
 
+    def _overlay(self, symbol: str, direction: str) -> Dict:
+        """Extra meta from the scanner's annotate hook, if one is set.
+
+        Args:
+            symbol: Signal symbol.
+            direction: LONG or SHORT.
+
+        Returns:
+            Dict merged into the signal's meta; empty when no hook is
+            set or the hook fails.
+        """
+        if not self.annotate:
+            return {}
+        try:
+            return self.annotate(symbol, direction) or {}
+        except Exception as exc:
+            logger.warning("DayTrade overlay failed for %s: %s", symbol, exc)
+            return {}
+
     def _persist(self, result: Dict):
-        """Persist a signal idempotently, skipping if one is already live."""
+        """Persist a signal idempotently, skipping if one is already live.
+
+        A signal the enforced funding filter rejects is stored as EXPIRED
+        with its skip reason in meta, so it is visible but never traded.
+        """
         from django.utils import timezone
         from signals.models.daytrade import DayTradeSignal, DayTradePaperTrade
 
@@ -714,6 +742,7 @@ class DayTradeSignalEngine:
         ).exists():
             return None
 
+        extra = self._overlay(symbol, result['direction'])
         signal, created = DayTradeSignal.objects.get_or_create(
             symbol=symbol,
             entry_timeframe=self.config.entry_timeframe,
@@ -728,10 +757,14 @@ class DayTradeSignalEngine:
                 'atr': Decimal(str(result['atr'])),
                 'confidence': result['confidence'],
                 'score': result['score'],
-                'meta': {'conditions': result['conditions']},
+                'meta': {'conditions': result['conditions'], **extra},
+                'status': 'EXPIRED' if extra.get('skip_reason') else 'ACTIVE',
                 'expires_at': timezone.now() + timedelta(hours=self.config.signal_expiry_hours),
             },
         )
+        if created and signal.status != 'ACTIVE':
+            logger.info("DayTrade %s %s skipped: %s", result['direction'], symbol, extra['skip_reason'])
+            return None
         if created:
             logger.info(
                 "DayTrade %s signal: %s @ %.6f (score %.2f)",

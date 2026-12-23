@@ -923,6 +923,16 @@ class DayTradeStrategyConfig(models.Model):
         default=48,
         help_text=_("Hours the streak pause lasts; trades opened meanwhile are tagged streak_pause"),
     )
+    funding_filter_enabled = models.BooleanField(
+        default=False,
+        help_text=_("Skip shorts when 3-day funding < 0 and longs when > 0.01%/8h "
+                    "(off = record the funding tag only)"),
+    )
+    tp_maker_fee = models.BooleanField(
+        default=False,
+        help_text=_("Book paper take-profit exits at the maker fee with no slippage, as a "
+                    "resting limit target would. Live orders still use TAKE_PROFIT_MARKET."),
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -283,17 +283,32 @@ def _cost_rates():
     )
 
 
-def _trade_cost(trade, exit_price, now):
-    """Estimate round-trip cost: taker fee + slippage on turnover, plus funding.
+def _maker_rate():
+    """Maker fee rate for resting limit orders, overridable via settings."""
+    return Decimal(str(getattr(settings, 'DAYTRADE_MAKER_FEE_RATE', '0.0002')))
 
-    Mirrors the backtest engine's cost model so live-paper P/L reflects the same
-    fees a real fill would incur. Turnover is entry + exit notional (both sides).
+
+def _trade_cost(trade, exit_price, now, maker_exit=False):
+    """Estimate round-trip cost: fees + slippage on turnover, plus funding.
+
+    Mirrors the backtest engine's cost model so live-paper P/L reflects the
+    same fees a real fill would incur. Both legs pay taker fee plus
+    slippage, except a ``maker_exit`` leg, which pays the maker fee only.
+
+    Args:
+        trade: Trade with quantity, entry_price and entry_time.
+        exit_price: Exit fill price.
+        now: Exit time, for funding intervals.
+        maker_exit: True when the exit filled as a resting limit order.
+
+    Returns:
+        Total cost as a Decimal.
     """
     taker, slippage, funding_8h = _cost_rates()
     entry_notional = trade.quantity * trade.entry_price
     exit_notional = trade.quantity * exit_price
-    turnover = entry_notional + exit_notional
-    cost = turnover * (taker + slippage)
+    exit_rate = _maker_rate() if maker_exit else taker + slippage
+    cost = entry_notional * (taker + slippage) + exit_notional * exit_rate
     if trade.entry_time and now:
         hours = (now - trade.entry_time).total_seconds() / 3600
         intervals = int(hours // 8)
@@ -302,9 +317,9 @@ def _trade_cost(trade, exit_price, now):
     return cost
 
 
-def _finalize(trade, status, price, now):
+def _finalize(trade, status, price, now, maker_exit=False):
     """Mark a trade fully closed and finalise its P/L, net of trading costs."""
-    cost = _trade_cost(trade, price, now)
+    cost = _trade_cost(trade, price, now, maker_exit)
     trade.fees_paid = cost
     trade.profit_loss = trade.realized_pnl - cost
     if trade.position_size:
@@ -314,11 +329,11 @@ def _finalize(trade, status, price, now):
     trade.status = status
 
 
-def _close_remaining(trade, exit_type, price, now):
+def _close_remaining(trade, exit_type, price, now, maker_exit=False):
     """Close all remaining quantity at ``price`` and finalise the trade."""
     if trade.remaining_quantity > 0:
         _record_exit(trade, exit_type, price, trade.remaining_quantity, now)
-    _finalize(trade, CLOSE_STATUS[exit_type], price, now)
+    _finalize(trade, CLOSE_STATUS[exit_type], price, now, maker_exit)
 
 
 def _update_trailing(trade, price, cfg):
@@ -345,7 +360,7 @@ def apply_price(trade, price, cfg, now) -> bool:
         trade.save()
         return True
     if _target_hit(trade, price, trade.tp1_price):
-        _close_remaining(trade, 'TP', trade.tp1_price, now)
+        _close_remaining(trade, 'TP', trade.tp1_price, now, bool(getattr(cfg, 'tp_maker_fee', False)))
         trade.save()
         return True
     return False

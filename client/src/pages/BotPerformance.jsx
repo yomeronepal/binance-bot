@@ -4,6 +4,7 @@ import { Bot, TrendingUp, TrendingDown, Target, BarChart3, Clock, DollarSign, Pe
 import TradeReport from '../components/common/TradeReport';
 import TradeCharts from '../components/common/TradeCharts';
 import BacktestReport from '../components/common/BacktestReport';
+import ScanHealthBanner from '../components/common/ScanHealthBanner';
 import MarketRegimePanel from '../components/common/MarketRegimePanel';
 import AssetClassBadge from '../components/common/AssetClassBadge';
 import { lazy, Suspense } from 'react';
@@ -443,6 +444,7 @@ const BotPerformance = ({ source = DEFAULT_BOT_SOURCE }) => {
     <div className="min-h-screen bg-gray-50 dark:bg-gradient-to-br dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 px-4 py-4 sm:p-6">
       <div className="max-w-7xl mx-auto">
         <div className="mb-8">
+          {source.scanHealthUrl && <ScanHealthBanner url={source.scanHealthUrl} />}
           <div className="flex items-center gap-3 mb-4">
             <div className="p-3 bg-gradient-to-br from-blue-100 to-purple-100 dark:from-blue-500/20 dark:to-purple-500/20 rounded-lg border border-blue-300 dark:border-blue-500/50">
               <Bot className="w-8 h-8 text-blue-500 dark:text-blue-400" />

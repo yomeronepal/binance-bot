@@ -13,6 +13,7 @@ const DAYTRADE_SOURCE = {
   storagePrefix: 'daytrade_perf_',
   journalBot: 'daytrade',
   backtestBot: 'daytrade',
+  scanHealthUrl: '/daytrade/scan-health/',
   features: { filters: true, windowFilters: false, sessionWindows: true, export: false, report: true, graphs: true, replay: false },
 };
 
