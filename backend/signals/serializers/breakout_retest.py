@@ -12,7 +12,7 @@ class BreakoutRetestSetupSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'symbol', 'direction', 'breakout_time', 'confirm_time',
             'level', 'trigger_price', 'structure_stop', 'atr', 'valid_until',
-            'status', 'skip_reason', 'created_at',
+            'status', 'skip_reason', 'meta', 'created_at',
         ]
 
 

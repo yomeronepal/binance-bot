@@ -95,6 +95,7 @@ from signals.views.breakout_retest import (
     breakout_retest_summary,
     breakout_retest_close_trade,
     breakout_retest_signals_list,
+    breakout_retest_overlay_stats,
 )
 from signals.views.stock_meanrev import (
     stock_meanrev_trades_list,
@@ -226,6 +227,7 @@ urlpatterns = [
     path('breakout-retest/trades/', breakout_retest_trades_list, name='breakout-retest-trades'),
     path('breakout-retest/positions/', breakout_retest_open_positions, name='breakout-retest-positions'),
     path('breakout-retest/summary/', breakout_retest_summary, name='breakout-retest-summary'),
+    path('breakout-retest/overlay-stats/', breakout_retest_overlay_stats, name='breakout-retest-overlay-stats'),
     path('breakout-retest/trades/<int:trade_id>/close/', breakout_retest_close_trade,
          name='breakout-retest-close-trade'),
     path('stock-meanrev/signals/', stock_meanrev_signals_list, name='stock-meanrev-signals'),

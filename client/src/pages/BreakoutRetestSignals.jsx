@@ -2,6 +2,7 @@ import React, { useEffect, useCallback, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { Signal, RefreshCw, TrendingUp, TrendingDown } from 'lucide-react';
+import OverlayTags from '../components/signals/OverlayTags';
 
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
@@ -28,6 +29,7 @@ const SKIP_LABELS = {
   level_traded: 'level already traded',
   daily_stop: 'daily loss limit',
   bad_stop: 'invalid stop',
+  funding_filter: 'funding filter',
 };
 
 const PriceBox = ({ label, value, tone }) => (
@@ -58,6 +60,7 @@ const SetupCard = ({ setup }) => {
         <PriceBox label="Trigger" value={setup.trigger_price} tone="text-indigo-500" />
         <PriceBox label="Swing stop" value={setup.structure_stop} tone="text-rose-500" />
       </div>
+      <OverlayTags meta={setup.meta} />
       <div className="flex items-center justify-between pt-2 border-t border-gray-200 dark:border-gray-700/50 text-xs text-gray-500 dark:text-gray-400">
         <span>Confirmed {localTime(setup.confirm_time)}</span>
         <span>{setup.skip_reason ? SKIP_LABELS[setup.skip_reason] || setup.skip_reason : `valid to ${localTime(setup.valid_until)}`}</span>

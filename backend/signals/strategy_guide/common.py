@@ -146,3 +146,18 @@ def section(title, icon, items):
         Section dict.
     """
     return {'title': title, 'icon': icon, 'items': [item for item in items if item]}
+
+
+def funding_item(enforced):
+    """Funding crowding rule bullet, enforced or tag-only.
+
+    Args:
+        enforced: Whether the bot's funding filter switch is on.
+
+    Returns:
+        String.
+    """
+    rule = 'shorts when 3-day funding is below 0, longs when it is above 0.01% per 8h'
+    if enforced:
+        return f'Funding filter on: skips {rule}'
+    return f'Funding filter tag only: records whether it would skip {rule}'

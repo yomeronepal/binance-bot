@@ -48,24 +48,9 @@ def _filter_items(cfg):
     return [
         f'15m ATR at least the {c.num(cfg.regime_atr_percentile_min)}th percentile of the last {cfg.regime_atr_percentile_period} bars (skips dead markets)' if regime else '',
         f'15m ATR at most {c.num(cfg.max_entry_atr_pct)}% of price (skips wild candles)' if cfg.max_entry_atr_pct > 0 else '',
-        _funding_item(cfg),
+        c.funding_item(cfg.funding_filter_enabled),
         'Each signal records a BTC volatility size (0.5x to 1.5x); real size is unchanged',
     ]
-
-
-def _funding_item(cfg):
-    """Funding crowding rule bullet, enforced or tag-only.
-
-    Args:
-        cfg: Engine config.
-
-    Returns:
-        String.
-    """
-    rule = 'shorts when 3-day funding is below 0, longs when it is above 0.01% per 8h'
-    if cfg.funding_filter_enabled:
-        return f'Funding filter on: skips {rule}'
-    return f'Funding filter tag only: records whether it would skip {rule}'
 
 
 def _entry_items(cfg):

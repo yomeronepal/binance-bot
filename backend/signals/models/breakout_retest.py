@@ -54,6 +54,11 @@ class BreakoutRetestConfig(models.Model):
     maker_fee = models.DecimalField(max_digits=8, decimal_places=6, default=Decimal('0.0002'))
     slippage_rate = models.DecimalField(max_digits=8, decimal_places=6, default=Decimal('0.0002'))
     funding_rate_8h = models.DecimalField(max_digits=8, decimal_places=6, default=Decimal('0.0001'))
+    funding_filter_enabled = models.BooleanField(
+        default=False,
+        help_text=_("Skip setups on the crowded side of funding (shorts when the 3-day average "
+                    "is below 0, longs when above 0.01%/8h). Off = tag only."),
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -107,6 +112,9 @@ class BreakoutRetestSetup(models.Model):
     checked_until = models.DateTimeField(help_text=_("Next 1m bar the monitor has not seen"))
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='PENDING', db_index=True)
     skip_reason = models.CharField(max_length=30, blank=True, default='')
+    meta = models.JSONField(
+        default=dict, blank=True, help_text=_("Funding and volatility tags recorded at the scan"),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
