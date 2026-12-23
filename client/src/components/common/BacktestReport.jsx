@@ -4,6 +4,7 @@ import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { FlaskConical, Info } from 'lucide-react';
+import LiveVsBacktest from './LiveVsBacktest';
 
 const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 const GAIN = '#22c55e';
@@ -245,6 +246,7 @@ const BacktestReport = ({ bot }) => {
           <p className="text-xs text-gray-500 dark:text-gray-400">Simulated with the bot's live settings · P/L booked in the month a trade closes</p>
         </div>
       </div>
+      <LiveVsBacktest live={data.live} />
       <SummaryTiles summary={data.summary} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <MonthlyBars months={data.months} />
