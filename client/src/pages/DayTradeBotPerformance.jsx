@@ -12,6 +12,7 @@ const DAYTRADE_SOURCE = {
   sessionsUrl: '/daytrade/sessions/',
   storagePrefix: 'daytrade_perf_',
   journalBot: 'daytrade',
+  backtestBot: 'daytrade',
   features: { filters: true, windowFilters: false, sessionWindows: true, export: false, report: true, graphs: true, replay: false },
 };
 

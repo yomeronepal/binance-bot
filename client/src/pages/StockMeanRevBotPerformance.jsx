@@ -8,6 +8,7 @@ const STOCK_MEANREV_SOURCE = {
   listUrl: '/stock-meanrev/trades/',
   closeUrl: (id) => `/stock-meanrev/trades/${id}/close/`,
   storagePrefix: 'stock_meanrev_perf_',
+  backtestBot: 'stock-meanrev',
   features: { filters: true, windowFilters: false, sessionWindows: false, export: false, report: false, graphs: false, replay: false },
 };
 
