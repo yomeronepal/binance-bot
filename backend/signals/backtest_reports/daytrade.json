@@ -27,7 +27,11 @@
   "worst_month": {
    "month": "2026-10",
    "pnl": -588.06
-  }
+  },
+  "pnl_sd": 40.32,
+  "month_p10": -487.3,
+  "month_median": 241.03,
+  "month_p90": 922.89
  },
  "years": [
   {

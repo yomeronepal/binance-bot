@@ -12,6 +12,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from signals.backtest_compare import compare
+
 REPORT_DIR = Path(__file__).resolve().parent.parent / 'backtest_reports'
 REPORTS = ('daytrade', 'breakout', 'stock-meanrev', 'stock-fvg-A', 'stock-fvg-B')
 
@@ -41,9 +43,11 @@ def backtest_report(request, bot):
         bot: Report slug.
 
     Returns:
-        Report JSON, or 404 when there is none.
+        Report JSON with a ``live`` comparison block, or 404 when
+        there is none.
     """
     report = load_report(bot)
     if report is None:
         return Response({'detail': 'No backtest report'}, status=status.HTTP_404_NOT_FOUND)
+    report['live'] = compare(bot, report['summary'])
     return Response(report)

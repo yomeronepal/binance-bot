@@ -26,7 +26,11 @@
   "worst_month": {
    "month": "2025-03",
    "pnl": -797.0
-  }
+  },
+  "pnl_sd": 114.74,
+  "month_p10": -89.64,
+  "month_median": 75.03,
+  "month_p90": 288.58
  },
  "years": [
   {
