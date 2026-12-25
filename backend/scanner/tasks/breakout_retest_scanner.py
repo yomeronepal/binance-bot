@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from scanner.indicators.indicator_utils import klines_to_dataframe
 from scanner.services.binance_futures_client import BinanceFuturesClient
+from scanner.services.overlay_inputs import btc_daily_closes, funding_events
 from scanner.strategies.breakout_retest_engine import (
     BAR_15M,
     BreakoutParams,
@@ -29,6 +30,7 @@ from scanner.strategies.breakout_retest_engine import (
     stop_fill_price,
     widen_stop,
 )
+from scanner.strategies.daytrade_overlays import overlay_meta
 
 logger = logging.getLogger(__name__)
 
@@ -84,28 +86,83 @@ def closed_only(df, now):
     return df[df['close_time'] < cutoff]
 
 
+async def _symbol_frames(client, symbols):
+    """15m and 1h frames per symbol, skipping symbols that fail.
+
+    Args:
+        client: Open BinanceFuturesClient.
+        symbols: Symbols to fetch.
+
+    Returns:
+        Dict of symbol to (m15, h1) frames.
+    """
+    out = {}
+    for symbol in symbols:
+        try:
+            m15 = await client.get_klines(symbol, interval='15m', limit=LIMIT_15M)
+            h1 = await client.get_klines(symbol, interval='1h', limit=LIMIT_1H)
+        except Exception as exc:
+            logger.warning("Breakout klines failed for %s: %s", symbol, exc)
+            continue
+        if m15 and h1:
+            out[symbol] = (klines_to_dataframe(m15), klines_to_dataframe(h1))
+    return out
+
+
+async def _overlay_inputs(client, symbols):
+    """BTC daily closes and funding history for the overlay tags.
+
+    Args:
+        client: Open BinanceFuturesClient.
+        symbols: Symbols scanned this run.
+
+    Returns:
+        Dict with 'btc_closes' and 'funding' (empty on failure).
+    """
+    try:
+        return {'btc_closes': await btc_daily_closes(client),
+                'funding': await funding_events(client, symbols)}
+    except Exception as exc:
+        logger.warning("Breakout overlay inputs failed: %s", exc)
+        return {'btc_closes': [], 'funding': {}}
+
+
 async def _scan_frames(symbols):
-    """15m and 1h klines per symbol plus BTC daily klines.
+    """Klines per symbol, BTC daily klines and overlay inputs.
 
     Args:
         symbols: Symbols to fetch.
 
     Returns:
-        (dict of symbol to (m15, h1) frames, BTC daily frame or None).
+        (dict of symbol to (m15, h1) frames, BTC daily frame or None,
+        overlay inputs dict).
     """
-    out = {}
     async with BinanceFuturesClient() as client:
         daily = await client.get_klines('BTCUSDT', interval='1d', limit=LIMIT_1D)
-        for symbol in symbols:
-            try:
-                m15 = await client.get_klines(symbol, interval='15m', limit=LIMIT_15M)
-                h1 = await client.get_klines(symbol, interval='1h', limit=LIMIT_1H)
-            except Exception as exc:
-                logger.warning("Breakout klines failed for %s: %s", symbol, exc)
-                continue
-            if m15 and h1:
-                out[symbol] = (klines_to_dataframe(m15), klines_to_dataframe(h1))
-    return out, (klines_to_dataframe(daily) if daily else None)
+        out = await _symbol_frames(client, symbols)
+        inputs = await _overlay_inputs(client, symbols)
+    return out, (klines_to_dataframe(daily) if daily else None), inputs
+
+
+def overlay_tags(symbol, direction, inputs, config, now):
+    """Funding and volatility tags for one new setup.
+
+    Args:
+        symbol: Futures symbol.
+        direction: 'LONG' or 'SHORT'.
+        inputs: Dict from ``_overlay_inputs``.
+        config: ``BreakoutRetestConfig``.
+        now: Aware scan time.
+
+    Returns:
+        Meta dict, or {} when the tags cannot be computed.
+    """
+    try:
+        return overlay_meta(direction, inputs['funding'].get(symbol), inputs['btc_closes'], now,
+                            enforce_funding=config.funding_filter_enabled)
+    except Exception as exc:
+        logger.warning("Breakout overlay tags failed for %s: %s", symbol, exc)
+        return {}
 
 
 def has_open_trade(symbol):
@@ -143,13 +200,15 @@ def setup_skip_reason(symbol, direction, level):
     return ''
 
 
-def record_setup(symbol, order, config):
+def record_setup(symbol, order, config, tags=None):
     """Store one confirmed retest as a PENDING or SKIPPED setup.
 
     Args:
         symbol: Futures symbol.
         order: Order dict from ``latest_setups``.
         config: ``BreakoutRetestConfig``.
+        tags: Overlay meta for the setup; its ``skip_reason`` (set only
+            when the funding filter is enforced) skips the setup.
 
     Returns:
         (setup, created flag).
@@ -158,7 +217,8 @@ def record_setup(symbol, order, config):
     direction = 'LONG' if order['side'] > 0 else 'SHORT'
     level = Decimal(str(order['level'])).quantize(Decimal('0.00000001'))
     start = aware(order['start'])
-    reason = setup_skip_reason(symbol, direction, level)
+    tags = tags or {}
+    reason = setup_skip_reason(symbol, direction, level) or tags.get('skip_reason', '')
     return BreakoutRetestSetup.objects.get_or_create(
         symbol=symbol, breakout_time=aware(order['breakout_time']),
         defaults={
@@ -170,6 +230,7 @@ def record_setup(symbol, order, config):
             'checked_until': start,
             'status': 'SKIPPED' if reason else 'PENDING',
             'skip_reason': reason,
+            'meta': tags,
         },
     )
 
@@ -185,7 +246,7 @@ def run_scan():
     if not config.enabled:
         return {'skipped': 'disabled'}
     now, params = timezone.now(), params_for(config)
-    frames, daily = asyncio.run(_scan_frames(config.scan_symbols()))
+    frames, daily, inputs = asyncio.run(_scan_frames(config.scan_symbols()))
     if daily is None:
         return {'skipped': 'no_btc_daily'}
     daily = closed_only(daily, now)
@@ -193,7 +254,9 @@ def run_scan():
     for symbol, (m15, h1) in frames.items():
         m = prepare(closed_only(m15, now), closed_only(h1, now), daily, params)
         for order in latest_setups(m, params):
-            _setup, is_new = record_setup(symbol, order, config)
+            direction = 'LONG' if order['side'] > 0 else 'SHORT'
+            tags = overlay_tags(symbol, direction, inputs, config, now)
+            _setup, is_new = record_setup(symbol, order, config, tags)
             created += int(is_new)
     logger.info("Breakout scan: %d symbols, %d new setups", len(frames), created)
     return {'symbols': len(frames), 'created': created}

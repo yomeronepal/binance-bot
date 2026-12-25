@@ -38,6 +38,21 @@ def _entry_items(p):
     ]
 
 
+def _overlay_items(config):
+    """Funding and volatility tag bullets.
+
+    Args:
+        config: BreakoutRetestConfig.
+
+    Returns:
+        List of strings.
+    """
+    return [
+        c.funding_item(config.funding_filter_enabled),
+        'Each setup records a BTC volatility size (0.5x to 1.5x); real size is unchanged',
+    ]
+
+
 def _exit_items(p, config):
     """Stop, target and time exit bullets.
 
@@ -69,6 +84,7 @@ def _risk_items(config):
     return [
         f'{c.num(config.risk_per_trade_pct)}% of equity risked per trade (${risk:,.0f} on ${float(config.account_equity):,.0f}), {config.leverage}x leverage',
         'One trade per coin at a time',
+        *_overlay_items(config),
         f'No new entries after {config.daily_stop_losses} losses in a row or {c.num(config.daily_stop_r)}R lost in a UTC day',
         'Fees, slippage and funding are taken out of P/L',
         'Paper trading only',
@@ -98,6 +114,7 @@ def _config_groups(config):
             ('account_equity', 'Paper equity', 'usd'), ('risk_per_trade_pct', 'Risk per trade', 'pct'),
             ('leverage', 'Leverage', 'x'), ('daily_stop_r', 'Daily stop (R)'),
             ('daily_stop_losses', 'Daily stop (losses in a row)'),
+            ('funding_filter_enabled', 'Funding filter enforced', 'bool'),
         ]),
         c.group('Costs', objs, [
             ('taker_fee', 'Taker fee', 'rate'), ('maker_fee', 'Maker fee', 'rate'),

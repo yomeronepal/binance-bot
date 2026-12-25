@@ -21,6 +21,7 @@ from signals.serializers.breakout_retest import (
     BreakoutRetestPaperTradeSerializer,
     BreakoutRetestSetupSerializer,
 )
+from signals.views.daytrade_health import funding_tally, vol_tally
 from signals.views.public_paper_trading import _compute_performance_metrics
 
 
@@ -242,3 +243,26 @@ def breakout_retest_summary(request):
     recent = base.filter(status__startswith='CLOSED').order_by('-exit_time')[:10]
     payload['recent_closed_trades'] = BreakoutRetestPaperTradeSerializer(recent, many=True).data
     return Response(payload)
+
+
+def _closed_tagged_trades():
+    """Closed trades whose setup carries the overlay tags.
+
+    Returns:
+        List of (pnl, meta) pairs.
+    """
+    rows = BreakoutRetestPaperTrade.objects.filter(
+        status__startswith='CLOSED', setup__isnull=False,
+    ).values_list('profit_loss', 'setup__meta')
+    return [(float(pnl or 0), meta or {}) for pnl, meta in rows if 'funding_rule' in (meta or {})]
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def breakout_retest_overlay_stats(request):
+    """Closed trades by funding tag and at the volatility size.
+
+    GET /api/breakout-retest/overlay-stats/
+    """
+    trades = _closed_tagged_trades()
+    return Response({'funding': funding_tally(trades), 'vol_size': vol_tally(trades)})
