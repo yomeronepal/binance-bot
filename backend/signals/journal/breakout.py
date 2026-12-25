@@ -4,11 +4,15 @@ import pandas as pd
 from scanner.strategies.breakout_retest_engine import BAR_15M, prepare
 
 from . import common as c
-from .market import candles, closed_until, crypto_bars, line, now_utc, utc, volume, window
+from .market import (
+    CRYPTO_TIMEFRAMES, INTERVAL, candles, closed_until, crypto_bars, line, now_utc, pick_timeframe, utc,
+    volume, window,
+)
 
 BOT, LABEL = 'breakout', 'Breakout retest (15m)'
 SCAN_15M, SCAN_1H, SCAN_1D = 300, 1000, 80
 CHART_BEFORE, CHART_AFTER, CHART_MAX = 100, 24, 1400
+TIMEFRAMES = CRYPTO_TIMEFRAMES
 
 
 def _config():
@@ -361,54 +365,88 @@ def build_document(kind, pk, setup, trade):
     }
 
 
-def chart(kind, pk):
+def chart(kind, pk, tf=None):
     """Candles, range lines, 1h trend EMAs, levels and markers.
 
     Args:
         kind: 'signal' or 'trade'.
         pk: Primary key.
+        tf: Chart timeframe; None uses 15m.
 
     Returns:
         Chart dict.
     """
     setup, trade = load(kind, pk)
-    return build_chart(setup, trade)
+    return build_chart(setup, trade, tf)
 
 
-def build_chart(setup, trade):
+def _chart_span(anchor, trade, bar):
+    """First and last bar times shown around the setup.
+
+    Args:
+        anchor: Breakout or entry time.
+        trade: Trade or None.
+        bar: Chart bar length.
+
+    Returns:
+        (start, end) timestamps.
+    """
+    end_at = utc(trade.exit_time) + bar * CHART_AFTER if trade and trade.exit_time else now_utc()
+    end_at = min(end_at, anchor + bar * CHART_MAX, now_utc())
+    return anchor - bar * CHART_BEFORE, end_at
+
+
+def _h1_trend(symbol, start, end_at, index, bar):
+    """1h EMA 50 and 200 stepped onto the chart bars.
+
+    Args:
+        symbol: Futures symbol.
+        start: First chart bar.
+        end_at: Last chart bar.
+        index: Chart bar open times.
+        bar: Chart bar length.
+
+    Returns:
+        (EMA 50 series, EMA 200 series).
+    """
+    from .daytrade import step_align
+    h1 = crypto_bars(symbol, '1h', start - pd.Timedelta(hours=700), end_at)
+    close_idx = h1.index + pd.Timedelta(hours=1)
+    e50 = pd.Series(h1['close'].ewm(span=50, adjust=False).mean().values, index=close_idx)
+    e200 = pd.Series(h1['close'].ewm(span=200, adjust=False).mean().values, index=close_idx)
+    return step_align(e50, index, bar), step_align(e200, index, bar)
+
+
+def build_chart(setup, trade, tf=None):
     """Chart payload from loaded objects.
 
     Args:
         setup: Setup or None.
         trade: Trade or None.
+        tf: Chart timeframe; None uses 15m.
 
     Returns:
         Chart dict.
     """
-    from .daytrade import step_align
     _config_row, params = _config()
+    tf = pick_timeframe(tf, '15m')
+    bar = INTERVAL[tf]
     symbol = (trade or setup).symbol
     anchor = utc(setup.breakout_time) if setup else utc(trade.entry_time)
-    end_at = utc(trade.exit_time) + BAR_15M * CHART_AFTER if trade and trade.exit_time else now_utc()
-    end_at = min(end_at, anchor + BAR_15M * CHART_MAX, now_utc())
-    start = anchor - BAR_15M * CHART_BEFORE
-    raw = crypto_bars(symbol, '15m', start - BAR_15M * 40, end_at)
-    m = raw.copy()
+    start, end_at = _chart_span(anchor, trade, bar)
+    m = crypto_bars(symbol, tf, start - bar * 40, end_at).copy()
     m['hh'] = m['high'].rolling(params.lookback).max().shift()
     m['ll'] = m['low'].rolling(params.lookback).min().shift()
     m['vavg'] = m['volume'].rolling(20).mean().shift()
     view = window(m, start, end_at)
-    h1 = crypto_bars(symbol, '1h', start - pd.Timedelta(hours=700), end_at)
-    close_idx = h1.index + pd.Timedelta(hours=1)
-    e50 = pd.Series(h1['close'].ewm(span=50, adjust=False).mean().values, index=close_idx)
-    e200 = pd.Series(h1['close'].ewm(span=200, adjust=False).mean().values, index=close_idx)
+    e50, e200 = _h1_trend(symbol, start, end_at, view.index, bar)
     return {
-        'timeframe': '15m', 'candles': candles(view), 'volume': volume(view),
+        'timeframe': tf, 'timeframes': list(TIMEFRAMES), 'candles': candles(view), 'volume': volume(view),
         'overlays': [
             line('hh', f'{params.lookback}-bar high', '#22d3ee', view['hh'], dashed=True),
             line('ll', f'{params.lookback}-bar low', '#f472b6', view['ll'], dashed=True),
-            line('h1_50', '1h EMA 50', '#84cc16', step_align(e50, view.index), width=2),
-            line('h1_200', '1h EMA 200', '#f43f5e', step_align(e200, view.index), width=2),
+            line('h1_50', '1h EMA 50', '#84cc16', e50, width=2),
+            line('h1_200', '1h EMA 200', '#f43f5e', e200, width=2),
         ],
         'panes': [{'id': 'vol', 'label': 'Volume vs 20-bar average', 'series': [
             {'id': 'v', 'label': 'Volume', 'color': '#64748b', 'type': 'histogram', 'data': volume(view)},

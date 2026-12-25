@@ -113,6 +113,24 @@ def test_daytrade_chart(offline, dt_signal):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('tf,overlays', [('5m', 5), ('1h', 5), ('4h', 4), ('1d', 4)])
+def test_daytrade_chart_other_timeframes(offline, dt_signal, tf, overlays):
+    _signal, trade = dt_signal
+    chart = daytrade.chart('trade', trade.id, tf)
+    times = [bar['time'] for bar in chart['candles']]
+    assert chart['timeframe'] == tf and chart['timeframes'] == ['5m', '15m', '1h', '4h', '1d']
+    assert len(times) > 2 and times[1] - times[0] == market.INTERVAL[tf].total_seconds()
+    assert len(chart['overlays']) == overlays
+    assert all(len(p['series'][0]['data']) for p in chart['panes'])
+
+
+@pytest.mark.django_db
+def test_daytrade_chart_unknown_timeframe_falls_back(offline, dt_signal):
+    _signal, trade = dt_signal
+    assert daytrade.chart('trade', trade.id, '3m')['timeframe'] == '15m'
+
+
+@pytest.mark.django_db
 def test_daytrade_missing_raises():
     with pytest.raises(common.JournalNotFound):
         daytrade.document('trade', 424242)
@@ -161,6 +179,15 @@ def test_breakout_chart_and_planned_stop(offline):
     assert {'Breakout level', 'Entry', 'Stop', 'Target'} <= labels
     planned = breakout.plan(setup, None, *breakout._config())
     assert planned['stop'] == pytest.approx(99.0 * 1.03)
+
+
+@pytest.mark.django_db
+def test_breakout_chart_hourly(offline):
+    setup, _trade = breakout_setup()
+    chart = breakout.chart('signal', setup.id, '1h')
+    times = [bar['time'] for bar in chart['candles']]
+    assert chart['timeframe'] == '1h' and times[1] - times[0] == 3600
+    assert [m['text'] for m in chart['markers']][:2] == ['Breakout', 'Confirm']
 
 
 @pytest.fixture
@@ -223,6 +250,18 @@ def test_journal_endpoints(client, fvg_order):
     assert chart.status_code == 200 and chart.json()['candles']
     assert client.get('/api/journal/nope/signal/1/').status_code == 404
     assert client.get('/api/journal/stockfvg/trade/999/').status_code == 404
+
+
+@pytest.mark.django_db
+def test_chart_endpoint_timeframe(client, offline, dt_signal, fvg_order):
+    _signal, trade = dt_signal
+    url = f'/api/journal/daytrade/trade/{trade.id}/chart/'
+    hourly = client.get(url, {'tf': '1h'})
+    assert hourly.status_code == 200 and hourly.json()['timeframe'] == '1h'
+    assert client.get(url).json()['timeframe'] == '15m'
+    assert client.get(url, {'tf': '3m'}).status_code == 400
+    stock = f'/api/journal/stockfvg/signal/{fvg_order.id}/chart/'
+    assert client.get(stock, {'tf': '1h'}).status_code == 400
 
 
 @pytest.mark.django_db
