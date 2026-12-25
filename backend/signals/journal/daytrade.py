@@ -12,11 +12,13 @@ from scanner.strategies.daytrade_signal_engine import (
 )
 
 from . import common as c
-from .market import INTERVAL, candles, closed_until, crypto_bars, line, now_utc, utc, volume, window
+from .market import CRYPTO_TIMEFRAMES, INTERVAL, candles, pick_timeframe, closed_until, crypto_bars, line, now_utc, utc, volume, window
 
 BOT, LABEL = 'daytrade', 'Day trading (15m)'
 ENTRY_BARS = 150
 CHART_BEFORE, CHART_AFTER, CHART_MAX, WARMUP = 120, 24, 1400, 250
+TIMEFRAMES = CRYPTO_TIMEFRAMES
+INTRADAY_VWAP = ('5m', '15m', '1h')
 
 
 def _config():
@@ -371,15 +373,16 @@ def document(kind, pk):
     }
 
 
-def _h1_overlay(symbol, cfg, start, end, index):
-    """1h EMA trend lines stepped onto the 15m bars.
+def _h1_overlay(symbol, cfg, start, end, index, bar):
+    """1h EMA trend lines stepped onto the chart bars.
 
     Args:
         symbol: Futures symbol.
         cfg: Engine config.
-        start: First 15m bar.
-        end: Last 15m bar.
-        index: 15m index to align on.
+        start: First chart bar.
+        end: Last chart bar.
+        index: Chart bar open times to align on.
+        bar: Chart bar length.
 
     Returns:
         (fast EMA series, slow EMA series).
@@ -388,69 +391,113 @@ def _h1_overlay(symbol, cfg, start, end, index):
     close_idx = h1.index + INTERVAL['1h']
     fast = pd.Series(calculate_ema(h1, cfg.trend_ema_fast).values, index=close_idx)
     slow = pd.Series(calculate_ema(h1, cfg.trend_ema_slow).values, index=close_idx)
-    return step_align(fast, index), step_align(slow, index)
+    return step_align(fast, index, bar), step_align(slow, index, bar)
 
 
-def step_align(series, index):
-    """Hold each 1h value until the next 1h close on 15m bars.
+def step_align(series, index, bar=INTERVAL['15m']):
+    """Hold each 1h value until the next 1h close on chart bars.
 
     Args:
         series: Values keyed by 1h close time.
-        index: 15m open times.
+        index: Chart bar open times.
+        bar: Chart bar length.
 
     Returns:
         Series on ``index`` (value known at each bar's close).
     """
-    closes = index + INTERVAL['15m']
+    closes = index + bar
     held = series.reindex(series.index.union(closes)).ffill().reindex(closes)
     return pd.Series(held.values, index=index)
 
 
-def chart(kind, pk):
+def chart(kind, pk, tf=None):
     """Candles, the bot's indicators, levels and markers.
 
     Args:
         kind: 'signal' or 'trade'.
         pk: Primary key.
+        tf: Chart timeframe; None uses the signal's own.
 
     Returns:
         Chart dict.
     """
     signal, trade = load(kind, pk)
     cfg, _db = _config()
-    tf = signal.entry_timeframe if signal else '15m'
+    tf = pick_timeframe(tf, signal.entry_timeframe if signal else '15m')
     bar = INTERVAL[tf]
+    symbol = (trade or signal).symbol
     anchor = _bar(signal)[0] if signal else utc(trade.entry_time)
-    end_at = utc(trade.exit_time) + bar * CHART_AFTER if trade and trade.exit_time else now_utc()
-    end_at = min(end_at, anchor + bar * CHART_MAX, now_utc())
-    start = anchor - bar * CHART_BEFORE
-    raw = crypto_bars((trade or signal).symbol, tf, start - bar * WARMUP, end_at)
-    prepared = DayTradeSignalEngine(cfg)._prepare_entry(raw)
-    view = window(prepared, start, end_at)
-    fast, slow = _h1_overlay((trade or signal).symbol, cfg, start, end_at, view.index)
+    start, end_at = _chart_span(anchor, trade, bar)
+    raw = crypto_bars(symbol, tf, start - bar * WARMUP, end_at)
+    view = window(DayTradeSignalEngine(cfg)._prepare_entry(raw), start, end_at)
+    fast, slow = _h1_overlay(symbol, cfg, start, end_at, view.index, bar)
     return {
-        'timeframe': tf,
+        'timeframe': tf, 'timeframes': list(TIMEFRAMES),
         'candles': candles(view), 'volume': volume(view),
-        'overlays': [
-            c.line_or(view, 'ema_fast', f'EMA {cfg.pullback_ema_fast}', c.AMBER),
-            c.line_or(view, 'ema_slow', f'EMA {cfg.pullback_ema_slow}', c.PURPLE),
-            c.line_or(view, 'vwap', 'VWAP (daily)', '#06b6d4', dashed=True),
+        'overlays': _overlays(view, cfg, tf) + [
             line('h1_fast', f'1h EMA {cfg.trend_ema_fast}', '#84cc16', fast, width=2),
             line('h1_slow', f'1h EMA {cfg.trend_ema_slow}', '#f43f5e', slow, width=2),
         ],
-        'panes': [
-            {'id': 'rsi', 'label': f'RSI {cfg.rsi_period}', 'series': [line('rsi', 'RSI', '#a78bfa', view['rsi'])],
-             'levels': [{'price': cfg.rsi_threshold, 'label': f'{cfg.rsi_threshold:g}'}]},
-            {'id': 'macd', 'label': 'MACD histogram', 'series': [line('macd', 'Hist', '#60a5fa', view['macd_hist'], type='histogram')],
-             'levels': [{'price': 0, 'label': '0'}]},
-            {'id': 'adx', 'label': f'ADX {cfg.adx_period}', 'series': [line('adx', 'ADX', '#f97316', view['adx'])],
-             'levels': [{'price': cfg.adx_min, 'label': f'{cfg.adx_min:g}'}]},
-        ],
+        'panes': _panes(view, cfg),
         'levels': _levels(signal, trade),
         'markers': _markers(signal, trade),
         'zones': [],
         'focus_time': c.epoch(anchor),
     }
+
+
+def _chart_span(anchor, trade, bar):
+    """First and last bar times shown around the signal.
+
+    Args:
+        anchor: Signal bar or entry time.
+        trade: Paper trade or None.
+        bar: Chart bar length.
+
+    Returns:
+        (start, end) timestamps.
+    """
+    end_at = utc(trade.exit_time) + bar * CHART_AFTER if trade and trade.exit_time else now_utc()
+    end_at = min(end_at, anchor + bar * CHART_MAX, now_utc())
+    return anchor - bar * CHART_BEFORE, end_at
+
+
+def _overlays(view, cfg, tf):
+    """Pullback EMAs, plus the daily VWAP on intraday charts.
+
+    Args:
+        view: Prepared chart frame.
+        cfg: Engine config.
+        tf: Chart timeframe.
+
+    Returns:
+        Overlay list.
+    """
+    items = [c.line_or(view, 'ema_fast', f'EMA {cfg.pullback_ema_fast}', c.AMBER),
+             c.line_or(view, 'ema_slow', f'EMA {cfg.pullback_ema_slow}', c.PURPLE)]
+    if tf in INTRADAY_VWAP:
+        items.append(c.line_or(view, 'vwap', 'VWAP (daily)', '#06b6d4', dashed=True))
+    return items
+
+
+def _panes(view, cfg):
+    """RSI, MACD histogram and ADX panes.
+
+    Args:
+        view: Prepared chart frame.
+        cfg: Engine config.
+
+    Returns:
+        Pane list.
+    """
+    return [
+        {'id': 'rsi', 'label': f'RSI {cfg.rsi_period}', 'series': [line('rsi', 'RSI', '#a78bfa', view['rsi'])],
+         'levels': [{'price': cfg.rsi_threshold, 'label': f'{cfg.rsi_threshold:g}'}]},
+        {'id': 'macd', 'label': 'MACD histogram', 'series': [line('macd', 'Hist', '#60a5fa', view['macd_hist'], type='histogram')],
+         'levels': [{'price': 0, 'label': '0'}]},
+        {'id': 'adx', 'label': f'ADX {cfg.adx_period}', 'series': [line('adx', 'ADX', '#f97316', view['adx'])],
+         'levels': [{'price': cfg.adx_min, 'label': f'{cfg.adx_min:g}'}]},
+    ]
 
 
 def _levels(signal, trade):

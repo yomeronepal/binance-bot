@@ -12,6 +12,7 @@ from .market import candles, line, now_utc, utc, volume
 
 BOT, LABEL = 'stockfvg', 'Stock FVG (daily)'
 BARS_TTL = 600
+TIMEFRAMES = ('1D',)
 CHART_BEFORE, CHART_AFTER = 160, 10
 SKIPS = {'market_filter': 'SPY closed below its 200-day average', 'ticker_busy': 'An order or trade was already open in this stock',
          'slots_full': 'All position slots were full when the limit filled', 'bad_stop': 'The stop was invalid'}
@@ -351,12 +352,13 @@ def _gap_zone(order, trade, bars):
             'label': 'Fair value gap', 'color': 'rgba(99,102,241,0.18)'}
 
 
-def chart(kind, pk):
+def chart(kind, pk, tf=None):
     """Daily candles, SMA trend, gap zone, ATR and SPY panes.
 
     Args:
         kind: 'signal' or 'trade'.
         pk: Primary key.
+        tf: Ignored; this bot charts daily bars only.
 
     Returns:
         Chart dict.
@@ -365,7 +367,7 @@ def chart(kind, pk):
     cfg = order.config
     bars = daily_bars(order.ticker)
     if bars is None or bars.empty:
-        return {'timeframe': '1D', 'candles': [], 'volume': [], 'overlays': [], 'panes': [], 'levels': [], 'markers': [], 'zones': []}
+        return {'timeframe': '1D', 'timeframes': list(TIMEFRAMES), 'candles': [], 'volume': [], 'overlays': [], 'panes': [], 'levels': [], 'markers': [], 'zones': []}
     start, end = _session_times(bars, order, trade)
     full = _utc_index(bars)
     full['sma'] = full['close'].rolling(cfg.trend_sma_days).mean()
@@ -373,7 +375,7 @@ def chart(kind, pk):
     full['atr'] = wilder_atr(full)
     view = full[(full.index >= utc(start)) & (full.index <= utc(end))]
     return {
-        'timeframe': '1D', 'candles': candles(view), 'volume': volume(view),
+        'timeframe': '1D', 'timeframes': list(TIMEFRAMES), 'candles': candles(view), 'volume': volume(view),
         'overlays': [line('sma', f'SMA {cfg.trend_sma_days} (trend filter)', '#f43f5e', view['sma'], width=2),
                      line('sma50', 'SMA 50', '#84cc16', view['sma50'])],
         'panes': [{'id': 'atr', 'label': 'ATR 14', 'series': [line('atr', 'ATR', '#f97316', view['atr'])], 'levels': []},

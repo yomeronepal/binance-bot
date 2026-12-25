@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, BookOpen, ExternalLink, RefreshCw, CandlestickChart, Maximize2 } from 'lucide-react';
 import api from '../services/api';
@@ -13,24 +13,55 @@ const tradingViewUrl = (doc) => {
   return `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`;
 };
 
+const TIMEFRAME_LABELS = { '5m': '5m', '15m': '15m', '1h': '1H', '4h': '4H', '1d': '1D', '1D': '1D' };
+
+const chartParams = (tf) => (tf ? { params: { tf } } : undefined);
+
+/**
+ * Loads the journal document and chart, with a switchable chart
+ * timeframe that ignores replies to superseded requests.
+ * @param {string} bot Bot key.
+ * @param {string} kind 'signal' or 'trade'.
+ * @param {string} id Record id.
+ * @returns {object} Journal state and loaders.
+ */
 const useJournal = (bot, kind, id) => {
   const base = `/journal/${bot}/${kind}/${id}/`;
   const [doc, setDoc] = useState(null);
   const [chart, setChart] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [chartLoading, setChartLoading] = useState(false);
+  const chartRequest = useRef(0);
+  const picked = useRef({ base, tf: null });
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const ticket = ++chartRequest.current;
+    const tf = picked.current.base === base ? picked.current.tf : null;
     try {
-      const [d, c] = await Promise.all([api.get(base), api.get(`${base}chart/`)]);
+      const [d, c] = await Promise.all([api.get(base), api.get(`${base}chart/`, chartParams(tf))]);
       setDoc(d.data);
-      setChart(c.data);
+      if (ticket === chartRequest.current) setChart(c.data);
     } catch (err) {
       setError(err.response?.data?.detail || err.message);
     } finally {
       setLoading(false);
+    }
+  }, [base]);
+
+  const changeTimeframe = useCallback(async (next) => {
+    picked.current = { base, tf: next };
+    setChartLoading(true);
+    const ticket = ++chartRequest.current;
+    try {
+      const c = await api.get(`${base}chart/`, chartParams(next));
+      if (ticket === chartRequest.current) setChart(c.data);
+    } catch (err) {
+      if (ticket === chartRequest.current) setError(err.response?.data?.detail || err.message);
+    } finally {
+      if (ticket === chartRequest.current) setChartLoading(false);
     }
   }, [base]);
 
@@ -43,7 +74,34 @@ const useJournal = (bot, kind, id) => {
     }
   }, [base]);
 
-  return { base, doc, chart, error, loading, load, refreshPosition };
+  return { base, doc, chart, error, loading, chartLoading, load, changeTimeframe, refreshPosition };
+};
+
+/**
+ * Buttons that switch the chart's candle timeframe.
+ * @param {{chart: object, busy: boolean, onChange: Function}} props
+ *   Chart payload (timeframe and timeframes), loading flag and
+ *   change handler.
+ * @returns {JSX.Element|null} The toggle, or null for one timeframe.
+ */
+const TimeframeToggle = ({ chart, busy, onChange }) => {
+  const options = chart?.timeframes || [];
+  if (options.length < 2) return null;
+  return (
+    <div className="flex items-center gap-1.5">
+      {busy && <RefreshCw className="w-3.5 h-3.5 animate-spin text-gray-400" />}
+      <div className="flex rounded-lg bg-gray-100 dark:bg-gray-700/60 p-0.5">
+        {options.map((option) => (
+          <button key={option} type="button" disabled={busy} onClick={() => option !== chart.timeframe && onChange(option)}
+            className={`px-2 py-0.5 text-xs font-medium rounded-md transition-colors disabled:cursor-wait ${option === chart.timeframe
+              ? 'bg-indigo-600 text-white'
+              : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
+            {TIMEFRAME_LABELS[option] || option}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 };
 
 const DirectionBadge = ({ direction }) => (
@@ -95,8 +153,9 @@ const RelatedLinks = ({ doc, onOpen }) => {
   );
 };
 
-const ChartActions = ({ doc, onOpen, onFull }) => (
-  <div className="flex items-center gap-3">
+const ChartActions = ({ doc, onOpen, onFull, toggle }) => (
+  <div className="flex items-center gap-3 flex-wrap justify-end">
+    {toggle}
     <RelatedLinks doc={doc} onOpen={onOpen} />
     <button type="button" onClick={onFull} title="Full screen"
       className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">
@@ -113,7 +172,7 @@ const TradeJournal = () => {
   const { bot, kind, id } = useParams();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuthStore();
-  const { base, doc, chart, error, loading, load, refreshPosition } = useJournal(bot, kind, id);
+  const { base, doc, chart, error, loading, chartLoading, load, changeTimeframe, refreshPosition } = useJournal(bot, kind, id);
   const [full, setFull] = useState(false);
   const closeFull = useCallback(() => setFull(false), []);
 
@@ -133,19 +192,22 @@ const TradeJournal = () => {
     return <div className={shell}><div className="max-w-7xl mx-auto text-sm text-gray-500 flex items-center gap-2"><RefreshCw className="w-4 h-4 animate-spin" />Loading journal…</div></div>;
   }
 
+  const toggle = <TimeframeToggle chart={chart} busy={chartLoading} onChange={changeTimeframe} />;
+  const tfLabel = TIMEFRAME_LABELS[chart?.timeframe] || chart?.timeframe || doc.timeframe;
+
   return (
     <div className={shell}>
       <div className="max-w-7xl mx-auto">
         <Header doc={doc} loading={loading} onBack={() => navigate(-1)} onRefresh={load} />
         {full && chart && (
-          <JournalChartFullscreen data={chart} onClose={closeFull}
-            title={`${doc.symbol} · ${doc.direction} · ${doc.bot_label} · ${doc.timeframe}`} />
+          <JournalChartFullscreen data={chart} onClose={closeFull} controls={toggle}
+            title={`${doc.symbol} · ${doc.direction} · ${doc.bot_label} · ${tfLabel}`} />
         )}
         {error && <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-amber-600 text-sm mb-4">{error}</div>}
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2 space-y-4">
             <Card title="Chart" icon={CandlestickChart}
-              right={<ChartActions doc={doc} onOpen={(k, pk) => navigate(`/journal/${bot}/${k}/${pk}`)} onFull={() => setFull(true)} />}>
+              right={<ChartActions doc={doc} toggle={toggle} onOpen={(k, pk) => navigate(`/journal/${bot}/${k}/${pk}`)} onFull={() => setFull(true)} />}>
               <div className="-m-4">
                 <JournalChart data={chart} />
               </div>

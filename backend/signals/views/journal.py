@@ -2,6 +2,7 @@
 
 GET  /api/journal/<bot>/<kind>/<id>/        journal document
 GET  /api/journal/<bot>/<kind>/<id>/chart/  candles and indicators
+     (?tf=5m|15m|1h|4h|1d picks the candle timeframe)
 GET  /api/journal/<bot>/<kind>/<id>/note/   the caller's note
 PUT  /api/journal/<bot>/<kind>/<id>/note/   save the caller's note
 """
@@ -21,7 +22,7 @@ logger = logging.getLogger(__name__)
 MAX_NOTE = 10000
 
 
-def _run(bot, kind, pk, builder):
+def _run(bot, kind, pk, builder, **options):
     """Call an adapter builder and map failures to HTTP errors.
 
     Args:
@@ -29,6 +30,7 @@ def _run(bot, kind, pk, builder):
         kind: 'signal' or 'trade'.
         pk: Primary key.
         builder: Adapter attribute name ('document' or 'chart').
+        **options: Extra keyword arguments for the builder.
 
     Returns:
         DRF Response.
@@ -37,7 +39,7 @@ def _run(bot, kind, pk, builder):
     if adapter is None:
         return Response({'detail': 'Unknown bot or kind.'}, status=http_status.HTTP_404_NOT_FOUND)
     try:
-        return Response(getattr(adapter, builder)(kind, pk))
+        return Response(getattr(adapter, builder)(kind, pk, **options))
     except JournalNotFound:
         return Response({'detail': 'Not found.'}, status=http_status.HTTP_404_NOT_FOUND)
     except requests.RequestException as exc:
@@ -55,8 +57,22 @@ def journal_document(request, bot, kind, pk):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def journal_chart(request, bot, kind, pk):
-    """Candles with the bot's indicators, levels and markers."""
-    return _run(bot, kind, pk, 'chart')
+    """Candles with the bot's indicators, levels and markers.
+
+    Args:
+        request: DRF request; optional ``tf`` query parameter.
+        bot: Bot key.
+        kind: 'signal' or 'trade'.
+        pk: Primary key.
+
+    Returns:
+        DRF Response; 400 for a timeframe the bot cannot chart.
+    """
+    tf = request.query_params.get('tf') or None
+    adapter = adapter_for(bot, kind)
+    if tf and adapter is not None and tf not in adapter.TIMEFRAMES:
+        return Response({'detail': f'Unsupported timeframe {tf}.'}, status=http_status.HTTP_400_BAD_REQUEST)
+    return _run(bot, kind, pk, 'chart', tf=tf)
 
 
 def _note_payload(note):

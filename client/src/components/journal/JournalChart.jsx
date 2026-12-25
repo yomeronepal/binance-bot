@@ -274,21 +274,25 @@ const useEscapeAndLock = (onClose) => {
 
 /**
  * Full-screen overlay showing the journal chart at window size.
- * @param {{data: object, title: string, onClose: Function}} props
- *   Chart payload, header text and close handler (Esc also closes).
+ * @param {{data: object, title: string, onClose: Function, controls: JSX.Element}} props
+ *   Chart payload, header text, close handler (Esc also closes) and
+ *   optional header controls such as the timeframe toggle.
  * @returns {JSX.Element} The overlay.
  */
-export const JournalChartFullscreen = ({ data, title, onClose }) => {
+export const JournalChartFullscreen = ({ data, title, onClose, controls = null }) => {
   const height = useFullHeight((data?.panes || []).length);
   useEscapeAndLock(onClose);
   return (
     <div className="fixed inset-0 z-[100] bg-white dark:bg-[#0b1220] flex flex-col">
       <div className="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-gray-800">
         <span className="text-sm font-semibold text-gray-900 dark:text-white">{title}</span>
-        <button type="button" onClick={onClose} title="Close full screen (Esc)"
-          className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800">
-          <X className="w-4 h-4" />Close
-        </button>
+        <div className="flex items-center gap-3">
+          {controls}
+          <button type="button" onClick={onClose} title="Close full screen (Esc)"
+            className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800">
+            <X className="w-4 h-4" />Close
+          </button>
+        </div>
       </div>
       <div className="flex-1 overflow-auto">
         <JournalChart data={data} height={height} />

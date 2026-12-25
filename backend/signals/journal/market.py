@@ -7,7 +7,9 @@ import requests
 from django.core.cache import cache
 
 FAPI = 'https://fapi.binance.com/fapi/v1'
-INTERVAL = {'15m': pd.Timedelta(minutes=15), '1h': pd.Timedelta(hours=1), '1d': pd.Timedelta(days=1)}
+INTERVAL = {'5m': pd.Timedelta(minutes=5), '15m': pd.Timedelta(minutes=15), '1h': pd.Timedelta(hours=1),
+            '4h': pd.Timedelta(hours=4), '1d': pd.Timedelta(days=1)}
+CRYPTO_TIMEFRAMES = ('5m', '15m', '1h', '4h', '1d')
 PAGE = 1500
 CANDLE_TTL = 60
 PRICE_TTL = 5
@@ -24,6 +26,19 @@ def utc(value):
     """
     ts = pd.Timestamp(value)
     return ts.tz_localize('UTC') if ts.tz is None else ts.tz_convert('UTC')
+
+
+def pick_timeframe(tf, default):
+    """Chart timeframe to use, falling back to the bot's own.
+
+    Args:
+        tf: Requested timeframe or None.
+        default: The bot's native timeframe.
+
+    Returns:
+        A key of ``INTERVAL``.
+    """
+    return tf if tf in CRYPTO_TIMEFRAMES else default
 
 
 def floor_to(ts, interval):
@@ -107,7 +122,7 @@ def crypto_bars(symbol, interval, start, end):
 
     Args:
         symbol: Futures symbol.
-        interval: '15m', '1h' or '1d'.
+        interval: A key of ``INTERVAL``.
         start: First open time (any tz-aware time).
         end: Last open time.
 
