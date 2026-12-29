@@ -1439,8 +1439,10 @@ class FuturesTradingSettingsAdmin(admin.ModelAdmin):
                 'trade_on_golden_window_2',
                 'gw_auto_trader_enabled',
                 'daytrade_live_enabled',
+                'breakout_live_enabled',
+                'breakout_max_live_trades',
             ),
-            'description': 'Configure when trading is allowed. daytrade_live_enabled places REAL orders for day-trade signals inside an active Day-Trade Session (still requires the global is_enabled switch).'
+            'description': 'Configure when trading is allowed. daytrade_live_enabled places REAL orders for day-trade signals inside an active Day-Trade Session; breakout_live_enabled places REAL orders when the breakout-retest bot fills, up to breakout_max_live_trades at once. Both still require the global is_enabled switch.'
         }),
         ('Fear & Greed Filter', {
             'fields': (

@@ -166,6 +166,9 @@ class BreakoutRetestPaperTrade(models.Model):
     fees_paid = models.DecimalField(max_digits=20, decimal_places=8, default=0)
     funding_paid = models.DecimalField(max_digits=20, decimal_places=8, default=0)
     profit_loss_percentage = models.DecimalField(max_digits=10, decimal_places=4, default=0)
+    live_trade_id = models.PositiveIntegerField(
+        null=True, blank=True, help_text=_("FuturesTrade id of the live order sent for this trade"),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

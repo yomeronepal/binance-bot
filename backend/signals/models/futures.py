@@ -110,6 +110,22 @@ class FuturesTradingSettings(models.Model):
         help_text=_("Enable automatic trading during golden windows (GW1/GW2)")
     )
 
+    breakout_live_enabled = models.BooleanField(
+        default=False,
+        help_text=_(
+            "Place REAL Binance orders when the breakout-retest bot fills a paper "
+            "trade (still requires the global is_enabled switch)."
+        ),
+    )
+
+    breakout_max_live_trades = models.PositiveIntegerField(
+        default=2,
+        help_text=_(
+            "Most live breakout-retest positions open at once; its share of the "
+            "max_concurrent_trades slots."
+        ),
+    )
+
     daytrade_live_enabled = models.BooleanField(
         default=True,
         help_text=_(

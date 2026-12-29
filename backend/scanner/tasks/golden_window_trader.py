@@ -210,6 +210,9 @@ def check_and_execute_opposite_exit(trade, pnl_pct, settings):
     """
     if not settings.opposite_exit_enabled:
         return None
+    from scanner.tasks.breakout_live import is_breakout_live
+    if is_breakout_live(trade):
+        return None
 
     if not trade.opposite_exit_armed and pnl_pct < 0:
         try:

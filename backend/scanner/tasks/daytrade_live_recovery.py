@@ -1,6 +1,7 @@
-"""Resolve live day-trade entries left PENDING by a crashed worker.
+"""Resolve live day-trade and breakout entries left PENDING by a crash.
 
-maybe_execute_live_daytrade claims every attempt as a PENDING FuturesTrade
+maybe_execute_live_daytrade and maybe_execute_live_breakout claim every
+attempt as a PENDING FuturesTrade
 and its worker thread records the outcome. If the process dies mid-order
 the row stays PENDING and the exchange may hold a position nobody tracks.
 This task checks Binance for each stale claim:
@@ -19,6 +20,7 @@ from decimal import Decimal
 from celery import shared_task
 from django.utils import timezone as dj_timezone
 
+from scanner.tasks import breakout_live
 from scanner.tasks.daytrade_live import (
     LIVE_ENTRY_NOTE,
     PENDING_NOTE,
@@ -29,10 +31,25 @@ from signals.services.futures_trader import BinanceFuturesTrader
 logger = logging.getLogger(__name__)
 
 STALE_AFTER = timedelta(minutes=10)
+PENDING_NOTES = (PENDING_NOTE, breakout_live.PENDING_NOTE)
+
+
+def entry_note(trade):
+    """Note prefix of the engine that claimed a live trade.
+
+    Args:
+        trade: FuturesTrade claim.
+
+    Returns:
+        The breakout or day-trade entry note.
+    """
+    if (trade.error_message or '').startswith(breakout_live.LIVE_NOTE):
+        return breakout_live.LIVE_NOTE
+    return LIVE_ENTRY_NOTE
 
 
 def stale_pending_trades(now=None):
-    """Live day-trade claims still PENDING after STALE_AFTER.
+    """Live day-trade and breakout claims still PENDING after STALE_AFTER.
 
     Args:
         now: Reference time; defaults to the current time.
@@ -45,7 +62,7 @@ def stale_pending_trades(now=None):
     now = now or dj_timezone.now()
     return FuturesTrade.objects.filter(
         status='PENDING', signal__isnull=True,
-        error_message=PENDING_NOTE, entry_time__lt=now - STALE_AFTER,
+        error_message__in=PENDING_NOTES, entry_time__lt=now - STALE_AFTER,
     )
 
 
@@ -119,12 +136,14 @@ def adopt_position(trade, position, sl_present):
     trade.entry_price = Decimal(str(position.get('entryPrice') or 0)) or None
     trade.status = 'OPEN'
     warning = '' if sl_present else ' | WARNING: no SL order on Binance'
-    trade.error_message = f'{LIVE_ENTRY_NOTE} (in-session) | RECOVERED from Binance{warning}'
+    note = entry_note(trade)
+    suffix = ' (in-session)' if note == LIVE_ENTRY_NOTE else ''
+    trade.error_message = f'{note}{suffix} | RECOVERED from Binance{warning}'
     trade.save()
     headline = "NO STOP-LOSS" if not sl_present else "recovered"
     logger.critical("DayTrade live %s %s %s qty=%s (FuturesTrade %s)",
                     headline, trade.direction, trade.symbol, trade.quantity, trade.id)
-    alert_operator(f"Day-trade position {headline}: {trade.symbol}",
+    alert_operator(f"Live position {headline}: {trade.symbol}",
                    f"{trade.direction} {trade.quantity} {trade.symbol} was found on Binance "
                    "after its order worker stopped. Check its SL/TP on Binance.", trade)
 
@@ -137,7 +156,7 @@ def cancel_claim(trade, reason):
         reason: Text stored on the row.
     """
     trade.status = 'CANCELLED'
-    trade.error_message = f'{LIVE_ENTRY_NOTE} | no position: {reason}'
+    trade.error_message = f'{entry_note(trade)} | no position: {reason}'
     trade.save(update_fields=['status', 'error_message', 'updated_at'])
 
 
@@ -148,11 +167,11 @@ def flag_ambiguous(trade):
         trade: The PENDING FuturesTrade.
     """
     trade.status = 'FAILED'
-    trade.error_message = (f'{LIVE_ENTRY_NOTE} | UNRESOLVED: another open trade holds '
+    trade.error_message = (f'{entry_note(trade)} | UNRESOLVED: another open trade holds '
                            f'{trade.symbol} {trade.direction}; check Binance size')
     trade.save(update_fields=['status', 'error_message', 'updated_at'])
     alert_operator(f"Check {trade.symbol} on Binance",
-                   f"A day-trade {trade.direction} order on {trade.symbol} was interrupted "
+                   f"A live {trade.direction} order on {trade.symbol} was interrupted "
                    "while another trade holds the same side. Check the position size.", trade)
 
 
@@ -179,7 +198,7 @@ def resolve_claim(trade, positions, protection):
 
 
 def reconcile_pending_live_daytrades():
-    """Resolve every stale live day-trade claim against Binance.
+    """Resolve every stale live claim against Binance.
 
     Returns:
         Dict counting outcomes, or {'error': ...} if Binance failed.

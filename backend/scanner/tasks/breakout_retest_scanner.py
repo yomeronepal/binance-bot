@@ -522,8 +522,41 @@ def manage_bar(trade, bar, config):
         return True
     if bar['t'] >= trade.entry_time + timedelta(hours=config.max_hold_hours):
         close_trade(trade, bar['close'], 'CLOSED_TIME', config, bar['t'] + ONE_MINUTE)
+        close_live_position(trade)
         return True
     return False
+
+
+def send_live_order(trade):
+    """Hand a fresh paper fill to the live executor, isolating failures.
+
+    Args:
+        trade: ``BreakoutRetestPaperTrade`` that just filled.
+
+    Returns:
+        The live FuturesTrade, or None.
+    """
+    try:
+        from scanner.tasks.breakout_live import maybe_execute_live_breakout
+        return maybe_execute_live_breakout(trade)
+    except Exception as exc:
+        logger.warning("Breakout live execution error for %s: %s", trade.symbol, exc)
+        return None
+
+
+def close_live_position(trade):
+    """Close the live twin of a timed-out paper trade, isolating failures.
+
+    Args:
+        trade: ``BreakoutRetestPaperTrade`` closed by its time stop.
+    """
+    if trade.live_trade_id is None:
+        return
+    try:
+        from scanner.tasks.breakout_live import close_live_on_time_stop
+        close_live_on_time_stop(trade)
+    except Exception as exc:
+        logger.error("Breakout live time-stop close failed for %s: %s", trade.symbol, exc)
 
 
 def process_trade(trade, bars, config):
@@ -563,6 +596,9 @@ def monitor_symbol(symbol, config, now):
     bars = minute_bars(symbol, min(starts), now)
     filled = [t for t in (process_setup(s, bars, config) for s in pending) if t]
     closed = sum(process_trade(t, bars, config) for t in trades + filled)
+    for trade in filled:
+        if trade.status == 'OPEN':
+            send_live_order(trade)
     return len(filled), closed
 
 
