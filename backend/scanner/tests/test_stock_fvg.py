@@ -201,7 +201,7 @@ def test_expire_orders_after_valid_sessions(config_a):
 
 
 @pytest.mark.django_db
-def test_fill_sizes_at_half_percent_risk(config_a):
+def test_fill_sizes_with_fixed_margin(config_a):
     order = make_order(config_a)
     bars = [bar(T0, 101, 101.5, 100.5, 101), bar(T0 + timedelta(minutes=1), 100.6, 100.8, 99.8, 100.2)]
     trade = scanner.process_order(order, bars, config_a)
@@ -209,9 +209,9 @@ def test_fill_sizes_at_half_percent_risk(config_a):
     assert trade.entry_price == Decimal('100')
     assert trade.stop_loss == Decimal('97.5')
     assert trade.take_profit == Decimal('105.0')
-    assert trade.risk_amount == Decimal('50.00')
-    assert float(trade.quantity) == pytest.approx(20.0)
-    assert trade.notional == Decimal('2000.00')
+    assert trade.risk_amount == Decimal('25.00')
+    assert float(trade.quantity) == pytest.approx(10.0)
+    assert trade.notional == Decimal('1000.00') and trade.position_size == Decimal('100.00')
     order.refresh_from_db()
     assert order.status == 'FILLED'
 

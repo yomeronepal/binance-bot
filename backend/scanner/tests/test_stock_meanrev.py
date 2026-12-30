@@ -152,12 +152,12 @@ def test_perp_symbol_mapping():
     assert len(DEFAULT_STOCK_MR_TICKERS) == 22
 
 
-def test_position_size_splits_equity_by_slots():
-    """Each slot gets equity / max_positions at 1x."""
-    config = SimpleNamespace(max_positions=5, leverage=1)
-    qty, notional, margin = scanner.position_size(config, Decimal('10000'), Decimal('100'))
-    assert qty == Decimal('20') and notional == margin == Decimal('2000')
-    assert scanner.position_size(config, Decimal('0'), Decimal('100')) is None
+def test_position_size_uses_fixed_margin():
+    """100 USDT margin at 10x buys a 1,000 USDT position."""
+    config = SimpleNamespace(max_positions=5, leverage=10, margin_per_trade=Decimal('100'))
+    qty, notional, margin = scanner.position_size(config, Decimal('100'))
+    assert qty == Decimal('10') and notional == Decimal('1000') and margin == Decimal('100')
+    assert scanner.position_size(config, Decimal('0')) is None
 
 
 @pytest.fixture

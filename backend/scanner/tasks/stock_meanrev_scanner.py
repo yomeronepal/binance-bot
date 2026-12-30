@@ -13,7 +13,6 @@ from decimal import ROUND_DOWN, Decimal
 
 from celery import shared_task
 from django.core.cache import cache
-from django.db.models import Sum
 from django.utils import timezone
 
 from scanner.services.binance_futures_client import BinanceFuturesClient
@@ -30,6 +29,7 @@ from scanner.strategies.stock_meanrev_engine import (
     rank_candidates,
     sessions_since,
 )
+from signals.services.fixed_margin import fixed_margin_size
 
 logger = logging.getLogger(__name__)
 
@@ -144,37 +144,20 @@ def close_trade(trade, price, status, config, sessions=None):
     return trade
 
 
-def current_equity(config):
-    """Starting equity plus realized P/L of closed trades.
+def position_size(config, price):
+    """Fixed-margin sizing for one new position, like Day Trading.
 
     Args:
         config: ``StockMeanRevConfig``.
-
-    Returns:
-        Decimal equity.
-    """
-    from signals.models.stock_meanrev import StockMeanRevPaperTrade
-    realized = StockMeanRevPaperTrade.objects.filter(
-        status__startswith='CLOSED'
-    ).aggregate(total=Sum('profit_loss'))['total'] or Decimal('0')
-    return config.account_equity + realized
-
-
-def position_size(config, equity, price):
-    """Equal-slot sizing for one new position.
-
-    Args:
-        config: ``StockMeanRevConfig``.
-        equity: Current equity (Decimal).
         price: Entry price (Decimal).
 
     Returns:
         Tuple (quantity, notional, margin) or None if not sizeable.
     """
-    if price <= 0 or equity <= 0 or not config.max_positions:
+    sized = fixed_margin_size(config, price)
+    if sized is None:
         return None
-    notional = equity / Decimal(config.max_positions)
-    quantity = (notional / price).quantize(QTY_STEP, rounding=ROUND_DOWN)
+    quantity = sized['quantity'].quantize(QTY_STEP, rounding=ROUND_DOWN)
     if quantity <= 0:
         return None
     notional = quantity * price
@@ -255,7 +238,7 @@ def record_signal(ticker, sig, status, skip_reason=''):
     )
 
 
-def open_trade(config, ticker, sig, price, equity):
+def open_trade(config, ticker, sig, price):
     """Open a paper long on a ticker's perpetual.
 
     Args:
@@ -263,13 +246,12 @@ def open_trade(config, ticker, sig, price, equity):
         ticker: Stock ticker.
         sig: Signal dict from ``entry_signal``.
         price: Current perpetual price.
-        equity: Current equity.
 
     Returns:
         The created trade, or None if it could not be sized.
     """
     from signals.models.stock_meanrev import StockMeanRevPaperTrade, perp_symbol
-    sized = position_size(config, equity, price)
+    sized = position_size(config, price)
     if sized is None:
         return None
     quantity, notional, margin = sized
@@ -328,7 +310,7 @@ def take_entry(config, ticker, sig, prices, free):
     if free <= 0 or price is None:
         record_signal(ticker, sig, 'SKIPPED', 'slots_full' if free <= 0 else 'no_price')
         return None
-    trade = open_trade(config, ticker, sig, price, current_equity(config))
+    trade = open_trade(config, ticker, sig, price)
     record_signal(ticker, sig, 'EXECUTED' if trade else 'SKIPPED', '' if trade else 'size')
     if trade:
         logger.info("Stock MR opened %s @ %s (RSI %.1f)", ticker, price, sig['rsi'])

@@ -195,7 +195,7 @@ def test_record_setup_skipped_while_pending(config):
 
 
 def test_fill_sizes_risk_and_widens_stop(config):
-    """A trigger fills with slippage, a 3% stop, 2R target and 0.5% risk."""
+    """A trigger fills with slippage, a 3% stop, 2R target, $100 x 10x."""
     setup, _created = scanner.record_setup('SOLUSDT', order_dict(), config)
     bars = [bar(0, 99.5, 99.8, 99.4, 99.6), bar(1, 99.9, 100.2, 99.8, 100.1)]
     trade = scanner.process_setup(setup, bars, config)
@@ -203,7 +203,8 @@ def test_fill_sizes_risk_and_widens_stop(config):
     assert trade.entry_price == entry
     assert trade.stop_loss == pytest.approx(entry * Decimal('0.97'), rel=Decimal('1e-9'))
     assert trade.take_profit == pytest.approx(entry + 2 * (entry - trade.stop_loss), rel=Decimal('1e-9'))
-    assert trade.risk_amount == Decimal('50.00')
+    assert trade.risk_amount == Decimal('30.00')
+    assert trade.position_size == Decimal('100.00') and trade.notional == Decimal('1000.00')
     setup.refresh_from_db()
     assert setup.status == 'FILLED'
 

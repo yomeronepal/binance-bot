@@ -1,4 +1,5 @@
 """Strategy guide for the daily stock fair-value-gap bots (A and B)."""
+from signals.services.fixed_margin import sizing_label
 from . import common as c
 
 LEVEL_TEXT = {'BOTTOM': 'gap bottom', 'MID': 'gap middle', 'TOP': 'gap top'}
@@ -78,9 +79,8 @@ def _risk_items(first):
     Returns:
         List of strings.
     """
-    risk = float(first.account_equity) * first.risk_per_trade_pct / 100
     return [
-        f'{c.num(first.risk_per_trade_pct)}% of equity risked per trade (${risk:,.0f} on ${float(first.account_equity):,.0f}), {first.leverage}x leverage',
+        f'{sizing_label(first)} per trade, the same as Day Trading',
         f'At most {first.max_positions} open trades per bot',
         'Each bot has its own paper account, so A and B can be compared',
         'Fees, slippage and funding are taken out of P/L; paper trading only',
@@ -111,7 +111,7 @@ def _config_groups(configs):
             ('breakeven_r', 'Breakeven at', 'r'), ('max_hold_days', 'Max hold (sessions)'),
         ]),
         c.group('Risk and costs', configs, [
-            ('account_equity', 'Paper equity', 'usd'), ('risk_per_trade_pct', 'Risk per trade', 'pct'),
+            ('account_equity', 'Paper equity', 'usd'), ('margin_per_trade', 'Margin per trade', 'usd'),
             ('leverage', 'Leverage', 'x'), ('max_positions', 'Max positions'),
             ('taker_fee', 'Taker fee', 'rate'), ('maker_fee', 'Maker fee', 'rate'),
             ('slippage_rate', 'Slippage', 'rate'), ('funding_rate_8h', 'Funding per 8h', 'rate'),

@@ -22,7 +22,7 @@ from decimal import Decimal
 import pandas as pd
 from celery import shared_task
 from django.core.cache import cache
-from django.db.models import Max, Sum
+from django.db.models import Max
 from django.utils import timezone
 
 from scanner.indicators.indicator_utils import klines_to_dataframe
@@ -47,6 +47,7 @@ from scanner.strategies.stock_fvg_engine import (
     target_for,
 )
 from scanner.strategies.stock_meanrev_engine import bars_frame
+from signals.services.fixed_margin import fixed_margin_size
 
 logger = logging.getLogger(__name__)
 
@@ -217,22 +218,6 @@ def fetch_prices(symbols):
     return asyncio.run(_prices_async(sorted(set(symbols))))
 
 
-def current_equity(config):
-    """Starting equity plus realized P/L of one variant.
-
-    Args:
-        config: ``StockFvgConfig``.
-
-    Returns:
-        Decimal equity.
-    """
-    from signals.models.stock_fvg import StockFvgPaperTrade
-    realized = StockFvgPaperTrade.objects.filter(
-        config=config, status__startswith='CLOSED',
-    ).aggregate(total=Sum('profit_loss'))['total'] or Decimal('0')
-    return config.account_equity + realized
-
-
 def size_position(config, entry, stop):
     """Quantity, notional, margin and risk for a fill.
 
@@ -244,18 +229,9 @@ def size_position(config, entry, stop):
     Returns:
         Dict of sizing values, or None for a bad stop.
     """
-    distance = entry - stop
-    if entry <= 0 or distance <= 0:
+    if entry - stop <= 0:
         return None
-    risk = current_equity(config) * Decimal(str(config.risk_per_trade_pct)) / Decimal('100')
-    quantity = risk / distance
-    notional = quantity * entry
-    return {
-        'quantity': quantity,
-        'notional': notional.quantize(Decimal('0.01')),
-        'margin': (notional / Decimal(max(config.leverage, 1))).quantize(Decimal('0.01')),
-        'risk': risk.quantize(Decimal('0.01')),
-    }
+    return fixed_margin_size(config, entry, stop)
 
 
 def close_trade(trade, raw_price, status, config, exit_time, maker=False):

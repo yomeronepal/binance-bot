@@ -15,7 +15,6 @@ from decimal import Decimal
 
 from celery import shared_task
 from django.core.cache import cache
-from django.db.models import Sum
 from django.utils import timezone
 
 from scanner.indicators.indicator_utils import klines_to_dataframe
@@ -31,6 +30,7 @@ from scanner.strategies.breakout_retest_engine import (
     widen_stop,
 )
 from scanner.strategies.daytrade_overlays import overlay_meta
+from signals.services.fixed_margin import fixed_margin_size
 
 logger = logging.getLogger(__name__)
 
@@ -317,22 +317,6 @@ def minute_bars(symbol, start, now):
     return asyncio.run(_minute_bars_async(symbol, start, now))
 
 
-def current_equity(config):
-    """Starting equity plus realized P/L.
-
-    Args:
-        config: ``BreakoutRetestConfig``.
-
-    Returns:
-        Equity as Decimal.
-    """
-    from signals.models.breakout_retest import BreakoutRetestPaperTrade
-    realized = BreakoutRetestPaperTrade.objects.filter(
-        status__startswith='CLOSED',
-    ).aggregate(total=Sum('profit_loss'))['total'] or Decimal('0')
-    return config.account_equity + realized
-
-
 def daily_stop_hit(config, now):
     """True after the day's loss limit or losing streak (UTC day).
 
@@ -367,15 +351,7 @@ def size_position(config, entry, stop):
     Returns:
         Dict of sizing values, or None for a non-positive stop distance.
     """
-    distance = abs(entry - stop)
-    if entry <= 0 or distance <= 0:
-        return None
-    risk = current_equity(config) * Decimal(str(config.risk_per_trade_pct)) / Decimal('100')
-    quantity = risk / distance
-    notional = quantity * entry
-    return {'quantity': quantity, 'notional': notional.quantize(Decimal('0.01')),
-            'margin': (notional / Decimal(config.leverage)).quantize(Decimal('0.01')),
-            'risk': risk.quantize(Decimal('0.01'))}
+    return fixed_margin_size(config, entry, stop)
 
 
 def skip_setup(setup, reason):
