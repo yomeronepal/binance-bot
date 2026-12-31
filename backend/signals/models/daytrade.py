@@ -933,6 +933,16 @@ class DayTradeStrategyConfig(models.Model):
         help_text=_("Book paper take-profit exits at the maker fee with no slippage, as a "
                     "resting limit target would. Live orders still use TAKE_PROFIT_MARKET."),
     )
+    vol_pause_enabled = models.BooleanField(
+        default=True,
+        help_text=_("No new entries while BTC's 30-day volatility (at the last daily close) "
+                    "is above the limit; signals are kept as EXPIRED with skip reason vol_pause"),
+    )
+    vol_pause_max_pct = models.FloatField(
+        default=55.0,
+        validators=[MinValueValidator(10.0), MaxValueValidator(300.0)],
+        help_text=_("Volatility pause limit, annualised % (backtest: 55)"),
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

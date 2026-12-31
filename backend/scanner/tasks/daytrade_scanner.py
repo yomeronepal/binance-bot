@@ -332,7 +332,7 @@ async def _overlay_hook(client, symbols, cfg):
     Args:
         client: Open BinanceFuturesClient.
         symbols: Symbols scanned this run.
-        cfg: DayTradeSignalConfig (funding_filter_enabled).
+        cfg: DayTradeSignalConfig (funding filter and volatility pause).
 
     Returns:
         Callable (symbol, direction) -> meta dict.
@@ -340,11 +340,13 @@ async def _overlay_hook(client, symbols, cfg):
     btc_closes = await btc_daily_closes(client)
     funding = await funding_events(client, symbols)
     now = timezone.now()
+    vol_limit = cfg.vol_pause_max_pct if cfg.vol_pause_enabled else None
 
     def annotate(symbol, direction):
         """Overlay meta for one new signal."""
         return overlay_meta(direction, funding.get(symbol), btc_closes, now,
-                            enforce_funding=cfg.funding_filter_enabled)
+                            enforce_funding=cfg.funding_filter_enabled,
+                            vol_pause_max_pct=vol_limit)
     return annotate
 
 
