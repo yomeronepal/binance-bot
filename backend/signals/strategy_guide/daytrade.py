@@ -49,8 +49,24 @@ def _filter_items(cfg):
         f'15m ATR at least the {c.num(cfg.regime_atr_percentile_min)}th percentile of the last {cfg.regime_atr_percentile_period} bars (skips dead markets)' if regime else '',
         f'15m ATR at most {c.num(cfg.max_entry_atr_pct)}% of price (skips wild candles)' if cfg.max_entry_atr_pct > 0 else '',
         c.funding_item(cfg.funding_filter_enabled),
+        _vol_pause_item(cfg),
         'Each signal records a BTC volatility size (0.5x to 1.5x); real size is unchanged',
     ]
+
+
+def _vol_pause_item(cfg):
+    """Volatility pause bullet.
+
+    Args:
+        cfg: Engine config.
+
+    Returns:
+        String, empty when the pause is off.
+    """
+    if not cfg.vol_pause_enabled:
+        return ''
+    return (f'No new entries while BTC\'s 30-day volatility is above '
+            f'{c.num(cfg.vol_pause_max_pct)}% a year (vol pause)')
 
 
 def _entry_items(cfg):
@@ -170,6 +186,8 @@ def _config_groups(db):
             ('margin_per_trade', 'Margin per trade', 'usd'), ('leverage', 'Leverage', 'x'),
             ('max_open_same_direction', 'Max open per direction'),
             ('pause_after_losses', 'Pause after losses'), ('pause_hours', 'Pause length', 'plain', 'h'),
+            ('vol_pause_enabled', 'Volatility pause', 'bool'),
+            ('vol_pause_max_pct', 'Volatility pause above', 'pct'),
             ('tp_maker_fee', 'Maker fee on targets', 'bool'),
         ]),
     ]

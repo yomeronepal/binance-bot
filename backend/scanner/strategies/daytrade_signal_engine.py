@@ -107,6 +107,8 @@ class DayTradeSignalConfig:
     max_entry_atr_pct: float = 0.0
     funding_filter_enabled: bool = False
     tp_maker_fee: bool = False
+    vol_pause_enabled: bool = False
+    vol_pause_max_pct: float = 55.0
 
     def direction_allowed(self, direction: str) -> bool:
         """True if ``direction`` ('LONG'/'SHORT') may be signalled.
@@ -215,6 +217,8 @@ class DayTradeSignalConfig:
             max_entry_atr_pct=float(getattr(db_config, 'max_entry_atr_pct', 0) or 0),
             funding_filter_enabled=bool(getattr(db_config, 'funding_filter_enabled', False)),
             tp_maker_fee=bool(getattr(db_config, 'tp_maker_fee', False)),
+            vol_pause_enabled=bool(getattr(db_config, 'vol_pause_enabled', False)),
+            vol_pause_max_pct=float(getattr(db_config, 'vol_pause_max_pct', 55.0) or 55.0),
         )
 
 
@@ -728,8 +732,9 @@ class DayTradeSignalEngine:
     def _persist(self, result: Dict):
         """Persist a signal idempotently, skipping if one is already live.
 
-        A signal the enforced funding filter rejects is stored as EXPIRED
-        with its skip reason in meta, so it is visible but never traded.
+        A signal the volatility pause or the enforced funding filter
+        rejects is stored as EXPIRED with its skip reason in meta, so it
+        is visible but never traded.
         """
         from django.utils import timezone
         from signals.models.daytrade import DayTradeSignal, DayTradePaperTrade
