@@ -39,10 +39,11 @@ class OrderBlockStrategyConfig(models.Model):
     atr_period = models.PositiveIntegerField(default=14)
     account_equity = models.DecimalField(
         max_digits=14, decimal_places=2, default=Decimal('10000'),
-        help_text=_("Starting equity base for fixed-fractional sizing (USDT)"),
+        help_text=_("Starting paper equity (USDT)"),
     )
-    risk_per_trade_pct = models.FloatField(
-        default=1.0, help_text=_("Percent of current equity risked per trade"),
+    margin_per_trade = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal('100.00'),
+        help_text=_("Fixed margin (USDT) per trade; position = margin x leverage"),
     )
     max_concurrent_positions = models.PositiveIntegerField(
         default=5, help_text=_("Cap on simultaneous open positions (correlated-exposure limit)"),

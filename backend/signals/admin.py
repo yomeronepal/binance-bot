@@ -2854,8 +2854,8 @@ class StockMeanRevConfigAdmin(admin.ModelAdmin):
             'exit_sma_days', 'max_hold_days',
         )}),
         ('Sizing & costs', {'fields': (
-            'max_positions', 'account_equity', 'leverage', 'fee_rate',
-            'slippage_rate',
+            'max_positions', 'account_equity', 'margin_per_trade',
+            'leverage', 'fee_rate', 'slippage_rate',
         )}),
     )
 
@@ -2894,7 +2894,7 @@ class BreakoutRetestConfigAdmin(admin.ModelAdmin):
     """Admin for the breakout-retest config (paper only)."""
     list_display = (
         'name', 'enabled', 'min_stop_pct', 'rr', 'btc_gate_longs',
-        'risk_per_trade_pct', 'account_equity', 'leverage', 'updated_at',
+        'margin_per_trade', 'account_equity', 'leverage', 'updated_at',
     )
     fieldsets = (
         (None, {
@@ -2913,7 +2913,7 @@ class BreakoutRetestConfigAdmin(admin.ModelAdmin):
             'daily_stop_losses',
         )}),
         ('Sizing & costs', {'fields': (
-            'account_equity', 'risk_per_trade_pct', 'leverage', 'taker_fee',
+            'account_equity', 'margin_per_trade', 'leverage', 'taker_fee',
             'maker_fee', 'slippage_rate', 'funding_rate_8h',
         )}),
     )
@@ -2958,7 +2958,7 @@ class StockFvgConfigAdmin(admin.ModelAdmin):
     list_display = (
         'name', 'label', 'enabled', 'stop_mode', 'stop_pct', 'stop_atr',
         'rr', 'entry_level', 'order_valid_days', 'breakeven_r',
-        'max_positions', 'risk_per_trade_pct', 'updated_at',
+        'max_positions', 'margin_per_trade', 'leverage', 'updated_at',
     )
     list_editable = ('enabled',)
     fieldsets = (
@@ -2972,7 +2972,7 @@ class StockFvgConfigAdmin(admin.ModelAdmin):
             'max_hold_days',
         )}),
         ('Sizing & costs', {'fields': (
-            'max_positions', 'account_equity', 'risk_per_trade_pct',
+            'max_positions', 'account_equity', 'margin_per_trade',
             'leverage', 'taker_fee', 'maker_fee', 'slippage_rate',
             'funding_rate_8h',
         )}),

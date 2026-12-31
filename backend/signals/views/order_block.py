@@ -197,5 +197,6 @@ def order_block_summary(request):
         'roi_percent': round((total_pnl / initial_balance * 100), 2) if initial_balance else 0,
         'enabled': config.enabled,
         'max_concurrent_positions': config.max_concurrent_positions,
-        'risk_per_trade_pct': config.risk_per_trade_pct,
+        'margin_per_trade': float(config.margin_per_trade),
+        'leverage': config.leverage,
     })

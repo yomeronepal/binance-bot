@@ -1,4 +1,5 @@
 """Strategy guide for the daily stock RSI(2) mean-reversion bot."""
+from signals.services.fixed_margin import sizing_label
 from . import common as c
 
 
@@ -46,10 +47,9 @@ def _risk_items(config):
     Returns:
         List of strings.
     """
-    slot = float(config.account_equity) / max(config.max_positions, 1)
     return [
         f'At most {config.max_positions} open positions',
-        f'Each position is equity / {config.max_positions} (${slot:,.0f} at the starting equity), {config.leverage}x leverage',
+        f'{sizing_label(config)} per position, the same as Day Trading',
         'Fees, slippage and the funding Binance charges are taken out of P/L',
         'Paper trading only',
     ]
@@ -74,7 +74,7 @@ def _config_groups(config):
         c.group('Exit', objs, [('exit_sma_days', 'Exit SMA (days)'), ('max_hold_days', 'Max hold (sessions)')]),
         c.group('Risk and costs', objs, [
             ('max_positions', 'Max positions'), ('account_equity', 'Paper equity', 'usd'),
-            ('leverage', 'Leverage', 'x'), ('fee_rate', 'Fee', 'rate'), ('slippage_rate', 'Slippage', 'rate'),
+            ('margin_per_trade', 'Margin per trade', 'usd'), ('leverage', 'Leverage', 'x'), ('fee_rate', 'Fee', 'rate'), ('slippage_rate', 'Slippage', 'rate'),
         ]),
     ]
 

@@ -1,8 +1,8 @@
 """Celery tasks for the 4h order-block (ICT) engine — paper-first harness.
 
 scan_order_block: at each 4h close, evaluate the order-block rule on closed
-candles and open a cost-aware paper trade per new signal, sized fixed-fractional
-(risk a % of current equity) and capped at a max number of concurrent positions
+candles and open a cost-aware paper trade per new signal, sized with a fixed
+margin times leverage, like Day Trading, and capped at a max number of concurrent positions
 to bound correlated drawdown. monitor_order_block_positions: every few minutes,
 close open trades at SL/TP net of fee + slippage. Gated by
 OrderBlockStrategyConfig.enabled; paper only.
@@ -19,6 +19,7 @@ from django.utils import timezone
 from scanner.indicators.indicator_utils import klines_to_dataframe
 from scanner.services.binance_futures_client import BinanceFuturesClient
 from scanner.strategies.order_block_engine import evaluate_order_block
+from signals.services.fixed_margin import fixed_margin_size
 
 logger = logging.getLogger(__name__)
 
@@ -55,36 +56,12 @@ def _drop_forming(df):
     return df.iloc[:-1] if len(df) > 1 else df
 
 
-def _current_equity(config):
-    """Starting equity plus realized P/L from all closed trades."""
-    from django.db.models import Sum
+def _open_trade(symbol, sig, config):
+    """Open an OPEN OrderBlockPaperTrade with fixed-margin sizing."""
     from signals.models.order_block import OrderBlockPaperTrade
-    realized = OrderBlockPaperTrade.objects.filter(
-        status__startswith='CLOSED'
-    ).aggregate(total=Sum('profit_loss'))['total'] or Decimal('0')
-    return config.account_equity + realized
-
-
-def _position_from_risk(sig, equity, config):
-    """Fixed-fractional sizing: quantity that risks risk_pct of equity to the stop."""
-    entry = Decimal(str(sig['entry']))
-    stop = Decimal(str(sig['stop_loss']))
-    risk_distance = abs(entry - stop)
-    if entry <= 0 or risk_distance <= 0:
-        return None
-    risk_amount = equity * Decimal(str(config.risk_per_trade_pct)) / Decimal('100')
-    quantity = risk_amount / risk_distance
-    margin = (quantity * entry) / Decimal(config.leverage)
-    return quantity, margin, risk_amount
-
-
-def _open_trade(symbol, sig, config, equity):
-    """Open an OPEN OrderBlockPaperTrade sized fixed-fractional."""
-    from signals.models.order_block import OrderBlockPaperTrade
-    sized = _position_from_risk(sig, equity, config)
+    sized = fixed_margin_size(config, sig['entry'], sig['stop_loss'])
     if sized is None:
         return None
-    quantity, margin, risk_amount = sized
     return OrderBlockPaperTrade.objects.create(
         symbol=symbol,
         direction=sig['direction'],
@@ -92,9 +69,9 @@ def _open_trade(symbol, sig, config, equity):
         stop_loss=Decimal(str(sig['stop_loss'])),
         take_profit=Decimal(str(sig['take_profit'])),
         atr_at_entry=Decimal(str(sig['atr'])),
-        quantity=quantity,
-        position_size=margin.quantize(Decimal('0.01')),
-        risk_amount=risk_amount.quantize(Decimal('0.01')),
+        quantity=sized['quantity'],
+        position_size=sized['margin'],
+        risk_amount=sized['risk'],
         confidence=sig.get('confidence', 0),
         leverage=config.leverage,
         entry_time=timezone.now(),
@@ -178,7 +155,7 @@ def _handle_signal(symbol, sig, df_closed, config):
     trade are not logged. Returns the opened trade (or None).
     """
     can_open = _open_count() < config.max_concurrent_positions
-    trade = _open_trade(symbol, sig, config, _current_equity(config)) if can_open else None
+    trade = _open_trade(symbol, sig, config) if can_open else None
     if not (trade or sig.get('first_break')):
         return None
     candle_open = df_closed.index[-1].to_pydatetime().replace(tzinfo=dt_timezone.utc)

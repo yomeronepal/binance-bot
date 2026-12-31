@@ -1,4 +1,5 @@
 """Strategy guide for the 15m breakout-retest bot."""
+from signals.services.fixed_margin import sizing_label
 from . import common as c
 
 
@@ -80,9 +81,8 @@ def _risk_items(config):
     Returns:
         List of strings.
     """
-    risk = float(config.account_equity) * config.risk_per_trade_pct / 100
     return [
-        f'{c.num(config.risk_per_trade_pct)}% of equity risked per trade (${risk:,.0f} on ${float(config.account_equity):,.0f}), {config.leverage}x leverage',
+        f'{sizing_label(config)} per trade, the same as Day Trading',
         'One trade per coin at a time',
         *_overlay_items(config),
         f'No new entries after {config.daily_stop_losses} losses in a row or {c.num(config.daily_stop_r)}R lost in a UTC day',
@@ -111,7 +111,7 @@ def _config_groups(config):
             ('max_hold_hours', 'Max hold', 'plain', 'h'),
         ]),
         c.group('Risk', objs, [
-            ('account_equity', 'Paper equity', 'usd'), ('risk_per_trade_pct', 'Risk per trade', 'pct'),
+            ('account_equity', 'Paper equity', 'usd'), ('margin_per_trade', 'Margin per trade', 'usd'),
             ('leverage', 'Leverage', 'x'), ('daily_stop_r', 'Daily stop (R)'),
             ('daily_stop_losses', 'Daily stop (losses in a row)'),
             ('funding_filter_enabled', 'Funding filter enforced', 'bool'),
