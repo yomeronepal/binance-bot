@@ -2,7 +2,7 @@
 import pandas as pd
 
 from scanner.strategies.breakout_retest_engine import BAR_15M, prepare
-
+from signals.services.fixed_margin import planned_risk, sizing_label
 from . import common as c
 from .market import (
     CRYPTO_TIMEFRAMES, INTERVAL, candles, closed_until, crypto_bars, line, now_utc, pick_timeframe, utc,
@@ -253,8 +253,8 @@ def plan(setup, trade, config, params):
         'rr': params.rr,
         'stop_rule': f'Past the retest swing by {params.buffer_atr:g} ATR, at least {params.min_stop_pct:g}% from the fill',
         'target_rule': f'{params.rr:g}R as a resting limit order',
-        'sizing': f'{config.risk_per_trade_pct:g}% of equity risked per trade, {config.leverage}x leverage',
-        'risk_amount': c.num(trade.risk_amount) if trade else float(config.account_equity) * config.risk_per_trade_pct / 100,
+        'sizing': sizing_label(config),
+        'risk_amount': c.num(trade.risk_amount) if trade else planned_risk(config, entry, stop),
         'management': ['Exit at the stop or the target', f'Time exit after {config.max_hold_hours}h', 'No breakeven move'],
         'invalidation': [f'Order cancelled if not filled within {params.entry_bars} bars',
                          f'No new trades after {config.daily_stop_losses} losses or {config.daily_stop_r:g}R lost in a day',

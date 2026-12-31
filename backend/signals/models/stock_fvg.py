@@ -57,8 +57,11 @@ class StockFvgConfig(models.Model):
     market_filter = models.BooleanField(default=True, help_text=_("Only new orders while SPY > its 200-day avg"))
     max_positions = models.PositiveIntegerField(default=5)
     account_equity = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('10000'))
-    risk_per_trade_pct = models.FloatField(default=0.5, help_text=_("Equity risked per trade, %"))
-    leverage = models.PositiveIntegerField(default=2)
+    margin_per_trade = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal('100.00'),
+        help_text=_("Fixed margin (USDT) per trade; position = margin x leverage"),
+    )
+    leverage = models.PositiveIntegerField(default=10)
     taker_fee = models.DecimalField(max_digits=8, decimal_places=6, default=Decimal('0.0004'))
     maker_fee = models.DecimalField(max_digits=8, decimal_places=6, default=Decimal('0.0002'))
     slippage_rate = models.DecimalField(max_digits=8, decimal_places=6, default=Decimal('0.0002'))

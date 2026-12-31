@@ -6,7 +6,7 @@ from django.core.cache import cache
 from scanner.services.yahoo_daily import DEFAULT_TZ, _chart, completed_sessions
 
 from scanner.strategies.stock_fvg_engine import stop_for, target_for, wilder_atr
-
+from signals.services.fixed_margin import planned_risk, sizing_label
 from . import common as c
 from .market import candles, line, now_utc, utc, volume
 
@@ -220,8 +220,8 @@ def plan(order, trade):
         'entry_type': f'Buy limit at the gap {cfg.entry_level.lower()}, valid {cfg.order_valid_days} sessions (fills on the {order.symbol} perp)',
         'entry': entry, 'stop': stop, 'targets': [{'label': 'Take profit', 'price': target, 'r': cfg.rr}],
         'rr': cfg.rr, 'stop_rule': stop_rule, 'target_rule': f'{cfg.rr:g}R as a resting limit order',
-        'sizing': f'{cfg.risk_per_trade_pct:g}% of equity risked per trade, {cfg.leverage}x leverage, max {cfg.max_positions} open',
-        'risk_amount': c.num(trade.risk_amount) if trade else float(cfg.account_equity) * cfg.risk_per_trade_pct / 100,
+        'sizing': f'{sizing_label(cfg)}, max {cfg.max_positions} open',
+        'risk_amount': c.num(trade.risk_amount) if trade else planned_risk(cfg, entry, stop),
         'management': [f'Move the stop to entry once price reaches +{cfg.breakeven_r:g}R' if cfg.breakeven_r else 'No breakeven move',
                        f'Sell at the close after {cfg.max_hold_days} sessions if neither level is hit',
                        'Stop and breakeven exits are market orders; the target is a limit'],

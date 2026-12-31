@@ -48,7 +48,10 @@ class BreakoutRetestConfig(models.Model):
         max_digits=14, decimal_places=2, default=Decimal('10000'),
         help_text=_("Starting paper equity (USDT)"),
     )
-    risk_per_trade_pct = models.FloatField(default=0.5, help_text=_("Percent of equity risked per trade"))
+    margin_per_trade = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal('100.00'),
+        help_text=_("Fixed margin (USDT) per trade; position = margin x leverage"),
+    )
     leverage = models.PositiveIntegerField(default=10)
     taker_fee = models.DecimalField(max_digits=8, decimal_places=6, default=Decimal('0.0004'))
     maker_fee = models.DecimalField(max_digits=8, decimal_places=6, default=Decimal('0.0002'))
@@ -166,6 +169,9 @@ class BreakoutRetestPaperTrade(models.Model):
     fees_paid = models.DecimalField(max_digits=20, decimal_places=8, default=0)
     funding_paid = models.DecimalField(max_digits=20, decimal_places=8, default=0)
     profit_loss_percentage = models.DecimalField(max_digits=10, decimal_places=4, default=0)
+    live_trade_id = models.PositiveIntegerField(
+        null=True, blank=True, help_text=_("FuturesTrade id of the live order sent for this trade"),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

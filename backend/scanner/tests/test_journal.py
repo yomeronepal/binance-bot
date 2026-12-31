@@ -166,7 +166,7 @@ def test_breakout_document(offline):
     assert labels['Breakout volume']['passed'] is True
     assert labels['1h trend at breakout']['passed'] is True
     assert labels['BTC market gate']['passed'] is None
-    assert doc['plan']['rr'] == 2.0 and doc['plan']['risk_amount'] == 50.0
+    assert doc['plan']['rr'] == 2.0 and doc['plan']['risk_amount'] == 30.0
     assert doc['position']['is_open'] and doc['position']['r_now'] > 0
     assert [e['label'] for e in doc['timeline']] == ['Range breakout', 'Retest confirmed', 'Filled']
 
