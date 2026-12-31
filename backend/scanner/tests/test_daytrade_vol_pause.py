@@ -112,3 +112,49 @@ def test_paused_signal_is_stored_expired():
     stored = DayTradeSignal.objects.get(symbol='SOLUSDT')
     assert stored.status == 'EXPIRED'
     assert stored.meta['skip_reason'] == 'vol_pause'
+
+
+@pytest.fixture
+def memory_caches(monkeypatch):
+    """Keep the endpoint's cache reads off the shared Redis cache."""
+    from django.core.cache.backends.locmem import LocMemCache
+    from scanner.tasks import daytrade_scan_health as health
+    from signals.views import daytrade_health as view
+    memory = LocMemCache('vol-pause-endpoint', {})
+    memory.clear()
+    monkeypatch.setattr(health, 'cache', memory)
+    monkeypatch.setattr(view, 'cache', memory)
+    return memory
+
+
+@pytest.mark.django_db
+def test_scan_health_reports_pause_and_skips(memory_caches):
+    from rest_framework.test import APIClient
+    from scanner.services.overlay_inputs import BTC_CLOSES_KEY
+    from signals.models.daytrade import DayTradeSignal
+    memory_caches.set(BTC_CLOSES_KEY, _wild())
+    DayTradeSignal.objects.create(
+        symbol='SOLUSDT', direction='SHORT', entry_timeframe='15m', trend_timeframe='1h',
+        candle_open_time=NOW, entry=100, stop_loss=102.5, tp1=94, tp2=94, atr=0.5,
+        confidence=0.8, score=10, status='EXPIRED', expires_at=NOW,
+        meta={'skip_reason': 'vol_pause', 'btc_vol30_pct': 96.0})
+    body = APIClient().get('/api/daytrade/scan-health/').json()['vol_pause']
+    assert body['enabled'] is True and body['max_pct'] == 55.0
+    assert body['paused'] is True and body['btc_vol30_pct'] > 55
+    assert body['source'] == 'btc_daily_closes'
+    assert body['skipped_30d']['count'] == 1
+    assert body['backtest']['pnl_with'] == 8931
+
+
+@pytest.mark.django_db
+def test_scan_health_falls_back_to_last_signal_reading(memory_caches):
+    from rest_framework.test import APIClient
+    from signals.models.daytrade import DayTradeSignal
+    DayTradeSignal.objects.create(
+        symbol='ETHUSDT', direction='LONG', entry_timeframe='15m', trend_timeframe='1h',
+        candle_open_time=NOW, entry=100, stop_loss=97.5, tp1=106, tp2=106, atr=0.5,
+        confidence=0.8, score=10, status='ACTIVE', expires_at=NOW,
+        meta={'btc_vol30_pct': 40.0})
+    body = APIClient().get('/api/daytrade/scan-health/').json()['vol_pause']
+    assert body['btc_vol30_pct'] == 40.0 and body['source'] == 'last_signal'
+    assert body['paused'] is False
