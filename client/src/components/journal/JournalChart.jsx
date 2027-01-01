@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { createChart, ColorType, LineStyle, CrosshairMode } from 'lightweight-charts';
 import useThemeStore from '../../store/useThemeStore';
+import { structureOf, swingMarkers } from './swings';
 
 const MAIN_HEIGHT = 440;
 const PANE_HEIGHT = 120;
@@ -139,8 +140,19 @@ const buildMain = (container, data, isDark, height) => {
   (data.overlays || []).forEach((o) => { overlays[o.id] = addSeries(chart, o, priceFormat); });
   (data.zones || []).forEach((z) => addZone(chart, z, priceFormat));
   addLevels(candles, data.levels);
-  candles.setMarkers(snapMarkers(data.markers, data.candles));
-  return { chart, overlays };
+  return { chart, overlays, candles };
+};
+
+/**
+ * The bot's own markers plus, when on, the HH/HL/LH/LL swing labels.
+ * @param {object} data Chart payload.
+ * @param {boolean} withSwings Include swing labels.
+ * @returns {object[]} Markers sorted by time.
+ */
+const allMarkers = (data, withSwings) => {
+  const base = snapMarkers(data.markers, data.candles);
+  const swings = withSwings ? swingMarkers(data.candles) : [];
+  return [...base, ...swings].sort((a, b) => a.time - b.time);
 };
 
 const alignToCandles = (chart, candles) => {
@@ -176,8 +188,21 @@ const watchWidth = (containers, charts) => {
   return observer;
 };
 
-const Legend = ({ overlays, hidden, onToggle }) => (
+const SwingToggle = ({ on, onToggle, structure }) => (
+  <>
+    <button type="button" onClick={onToggle} title="Higher/lower highs and lows (5 candles each side, as the day-trade engine reads structure)"
+      className={`flex items-center gap-1.5 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 ${on ? '' : 'opacity-40'}`}>
+      <span className="font-semibold text-green-600">HH</span>
+      <span className="font-semibold text-red-600">LL</span>
+      <span className="text-gray-700 dark:text-gray-300">Swings</span>
+    </button>
+    {on && <span className="self-center text-gray-500 dark:text-gray-400">Structure: {structure}</span>}
+  </>
+);
+
+const Legend = ({ overlays, hidden, onToggle, swings }) => (
   <div className="flex flex-wrap gap-2 px-3 py-2 text-[11px]">
+    <SwingToggle {...swings} />
     {overlays.map((o) => (
       <button key={o.id} type="button" onClick={() => onToggle(o.id)}
         className={`flex items-center gap-1.5 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 ${hidden[o.id] ? 'opacity-40' : ''}`}>
@@ -212,12 +237,15 @@ const JournalChart = ({ data, height = MAIN_HEIGHT }) => {
   const mainRef = useRef(null);
   const paneRefs = useRef([]);
   const overlaysRef = useRef({});
+  const candlesRef = useRef(null);
   const [hidden, setHidden] = useState({});
+  const [showSwings, setShowSwings] = useState(true);
 
   useEffect(() => {
     if (!data?.candles?.length || !mainRef.current) return undefined;
-    const { chart, overlays } = buildMain(mainRef.current, data, isDark, height);
+    const { chart, overlays, candles } = buildMain(mainRef.current, data, isDark, height);
     overlaysRef.current = overlays;
+    candlesRef.current = candles;
     const panes = (data.panes || []).map((p, i, all) => buildPane(paneRefs.current[i], p, data.candles, isDark, i === all.length - 1));
     const charts = [chart, ...panes];
     if (panes.length) chart.applyOptions({ timeScale: { visible: false } });
@@ -225,8 +253,12 @@ const JournalChart = ({ data, height = MAIN_HEIGHT }) => {
     const range = focusRange(data.candles, data.focus_time);
     if (range) chart.timeScale().setVisibleLogicalRange(range); else chart.timeScale().fitContent();
     const observer = watchWidth([mainRef.current, ...paneRefs.current.slice(0, panes.length)], charts);
-    return () => { observer.disconnect(); charts.forEach((c) => c.remove()); };
+    return () => { observer.disconnect(); charts.forEach((c) => c.remove()); candlesRef.current = null; };
   }, [data, isDark, height]);
+
+  useEffect(() => {
+    if (candlesRef.current && data?.candles?.length) candlesRef.current.setMarkers(allMarkers(data, showSwings));
+  }, [data, isDark, height, showSwings]);
 
   useEffect(() => {
     Object.entries(overlaysRef.current).forEach(([id, s]) => s.applyOptions({ visible: !hidden[id] }));
@@ -238,7 +270,8 @@ const JournalChart = ({ data, height = MAIN_HEIGHT }) => {
 
   return (
     <div>
-      <Legend overlays={data.overlays || []} hidden={hidden} onToggle={(id) => setHidden((h) => ({ ...h, [id]: !h[id] }))} />
+      <Legend overlays={data.overlays || []} hidden={hidden} onToggle={(id) => setHidden((h) => ({ ...h, [id]: !h[id] }))}
+        swings={{ on: showSwings, onToggle: () => setShowSwings((v) => !v), structure: structureOf(data.candles) }} />
       <div ref={mainRef} className="w-full" />
       {(data.panes || []).map((pane, i) => (
         <div key={pane.id} className="border-t border-gray-200 dark:border-gray-800">
